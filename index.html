@@ -76,6 +76,7 @@ button:disabled{cursor:default}
 .row .okd{width:10px;height:10px;border-radius:50%;background:var(--green);flex:0 0 auto;margin-right:6px}
 .row.sel{outline:3px solid var(--green);outline-offset:-3px}
 .exr{display:flex;align-items:flex-start;gap:6px;margin:0 0 18px}.exb{flex:1;min-width:0;cursor:pointer}.exen{font-size:21px;line-height:1.35}.exen b{color:#5fe000;font-weight:600}.extr{margin-top:6px;font-size:19px;line-height:1.35;background:#474747;color:transparent;border-radius:6px;padding:3px 6px;user-select:none;-webkit-user-select:none}.extr.on{background:none;color:#fff;padding:3px 0;user-select:text;-webkit-user-select:text}
+.hrow{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin-top:12px}
 .bslots{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;min-height:60px;margin:6px 0 22px}
 .bsl{min-width:34px;height:54px;border-bottom:3px solid #8a8a8a;font-size:32px;font-weight:700;color:#fff;padding:0 4px;text-align:center}
 .bsl.w{min-width:76px;font-size:24px}
@@ -288,7 +289,8 @@ if('speechSynthesis' in window){pickVoice();try{speechSynthesis.onvoiceschanged=
 function speak(t,force){
   if(!('speechSynthesis' in window))return;
   if(!S.set.sound&&!force)return;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(t).replace(/…|\.\.\./g,' ').replace(/\s*\/\s*/g,', '));u.lang='en-US';if(voice)u.voice=voice;u.rate=S.set.rate||0.9;speechSynthesis.speak(u)}catch(e){}
+  // iOS can leave speech "paused" (e.g. after the keyboard or another sound) and then stays silent until resumed
+  try{speechSynthesis.cancel();speechSynthesis.resume();const u=new SpeechSynthesisUtterance(String(t).replace(/…|\.\.\./g,' ').replace(/\s*\/\s*/g,', '));u.lang='en-US';if(voice)u.voice=voice;u.rate=S.set.rate||0.9;speechSynthesis.speak(u)}catch(e){}
 }
 
 /* ---------- ui helpers ---------- */
@@ -481,11 +483,11 @@ function quizHtml(){
     Q.cur=buildSetup(w,type);
     const prompt=type==='build'?`<div class="big ru">${esc(nodash(w.ru))}</div><div class="hint">Составьте слово по-английски</div>`
       :`<button class="spk" style="width:96px;height:96px;margin:0" data-act="say" data-t="${esc(w.en)}" aria-label="Послушать"><svg viewBox="0 0 24 24" style="width:48px;height:48px">${ICO.spk.replace(/<\/?svg[^>]*>/g,'')}</svg></button><div class="hint">Послушайте и составьте слово</div>`;
-    body=`<div class="qprompt">${prompt}<button class="small-btn" id="bhintb" data-act="bhint" style="margin-top:12px">Подсказка: подставить букву</button></div><div class="fb" id="fb"></div><div class="bslots" id="bslots"></div><div class="btiles" id="btiles"></div>`;
+    body=`<div class="qprompt">${prompt}<div class="hrow"><button class="small-btn" id="bhintb" data-act="bhint">Подсказка: подставить букву</button>${type==='build'?SAYHINT:''}</div></div><div class="fb" id="fb"></div><div class="bslots" id="bslots"></div><div class="btiles" id="btiles"></div>`;
   }else{
     Q.cur={type};
     let prompt;
-    if(type==='write')prompt=`<div class="big ru">${esc(nodash(w.ru))}</div><div class="hint">Напишите по-английски</div>`;
+    if(type==='write')prompt=`<div class="big ru">${esc(nodash(w.ru))}</div><div class="hint">Напишите по-английски</div><div class="hrow">${SAYHINT}</div>`;
     else prompt=`<button class="spk" style="width:96px;height:96px;margin:0" data-act="say" data-t="${esc(w.en)}" aria-label="Послушать"><svg viewBox="0 0 24 24" style="width:48px;height:48px">${ICO.spk.replace(/<\/?svg[^>]*>/g,'')}</svg></button><div class="hint">Послушайте и напишите по-английски</div>`;
     body=`<div class="qprompt">${prompt}</div><div class="fb" id="fb"></div>
       <input id="ans" class="ainp" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Ответ" enterkeyhint="done">
@@ -495,6 +497,8 @@ function quizHtml(){
   if(Q.kind==='review')body=body.replace('<div class="qprompt">','<div class="qprompt">'+`<button class="shuf ${S.set.rnd?'on':''}" data-act="shuf" aria-label="Случайный порядок" aria-pressed="${!!S.set.rnd}"><svg viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>`);
   return topbar(Q.kind==='learn'?'Изучение слов':(Q.kind==='pack'?Q.extra.title:(CATN[(Q.extra||{}).c]||'Повторение')))+`<div class="qbar"><i style="width:${prog}%"></i></div><div class="qwrap">${body}</div><div class="qbottom" id="qbottom"></div>`;
 }
+// RU→EN tasks show no speaker (the sound gives the answer away), so listening is offered as a hint
+const SAYHINT=`<button class="small-btn" data-act="sayhint">Подсказка: послушать</button>`;
 function buildSetup(w,type){
   const tgt=enNorm(w.en.split(' / ')[0]);
   const isWords=tgt.length>26&&tgt.includes(' ');
@@ -578,6 +582,8 @@ function nextBtn(w){
 }
 function afterAnswerFlow(ok,w){
   const hb=$('#bhintb');if(hb)hb.remove();
+  // after the answer listening is no longer a hint: the same button just plays the word again
+  const sh=$('[data-act="sayhint"]');if(sh){sh.dataset.act='say';sh.dataset.t=w.en;sh.textContent='Послушать ещё раз'}
   const fb=$('#fb');fb.innerHTML=feedbackHtml(w,ok);
   const hasEx=exampleList(w).length>0;
   const speakIt=!ok||Q.cur.type!=='ru';
@@ -1162,7 +1168,7 @@ function statsHtml(){
 
 /* ---------- settings ---------- */
 const GPT_PROMPT='Составь список слов и фраз для изучения английского. Формат: CSV, разделитель — точка с запятой, три колонки: en;ru;note. В колонке note короткий пример или заметка (можно оставить пустой). Без заголовка и без нумерации, каждая запись с новой строки, кодировка UTF-8. Выдай результат одним блоком кода.\n\nПример:\nI need to check the address.;Мне нужно проверить адрес.;Need to + глагол — необходимость\nbring;приносить · привозить;';
-const APP_VER='22 · 25.11.2026';
+const APP_VER='24 · 10.12.2026';
 function settingsHtml(){
   const total=WORDS.length,L=lists.learned().length;
   return topbar('Настройки','<span class="ic"></span>')+`<div class="sec">
@@ -1321,6 +1327,7 @@ const A={
   cknown(){const p=view.params,w=p.words[p.i];logEv(w,'known',1,'','cards');markLearned(w,true);p.words.splice(p.i,1);toast('Отмечено как известное');if(!p.words.length){if(p.pack)startPackQuiz(p.pack.pid,p.pack.mode,[]);else back();return}if(p.i>=p.words.length)p.i=p.words.length-1;render()},
   ctest(){const p=view.params,ws=p.words;if(p.pack)startPackQuiz(p.pack.pid,p.pack.mode,ws.map(w=>w.key));else startQuiz('learn',ws,'mixed')},
   say(t){speak(t.dataset.t,true)},
+  sayhint(){const it=Q&&Q.items[0];if(!it||Q.locked)return;it.miss=true;speak(it.w.en,true)},
   pick(t){
     if(Q.locked)return;Q.locked=true;
     const c=Q.cur,i=+t.dataset.i,ok=i===c.ci;window.__given=c.opts[i];
@@ -1415,6 +1422,9 @@ app.addEventListener('input',e=>{
     if(PKD.res&&PKD.res.text!==PKD.text)pkRefresh();
   }
 });
+// while typing the answer the keyboard is open: a tap on the speaker must not take focus away from the field,
+// otherwise on iPhone the tap only closes the keyboard, the page jumps and the button never gets the click
+app.addEventListener('mousedown',e=>{if(e.target.closest('[data-act="say"],[data-act="sayhint"]')&&document.activeElement&&document.activeElement.id==='ans')e.preventDefault()});
 app.addEventListener('keydown',e=>{
   if(e.target.id==='ans'&&e.key==='Enter'){e.preventDefault();A.check()}
 });
