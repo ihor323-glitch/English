@@ -463,6 +463,34 @@ function distractors(w,field,correct){
 }
 function enNorm(s){return norm(s).replace(/…|\.\.\./g,' ').replace(/[.,!?;:"“”]/g,'').replace(/\s+/g,' ').trim()}
 function enAnswers(w){const s=new Set([enNorm(w.en)]);if(w.en.includes(' / '))w.en.split(' / ').forEach(p=>s.add(enNorm(p)));return s}
+/* contractions and full forms count as the same answer: what's = what is, don't = do not, I'm = I am …
+   's and 'd are ambiguous (is/has, would/had), so every reading is tried */
+const SPRON=new Set('what it that there he she who where how here when why this everyone everybody nobody someone something nothing'.split(' '));
+function expTok(t){
+  let m;
+  if(t==="let's")return['let us'];
+  if(t==="can't"||t==='cannot')return['can not'];
+  if(t==="won't")return['will not'];
+  if(t==="shan't")return['shall not'];
+  if((m=t.match(/^([a-z]+)n't$/)))return[m[1]+' not'];
+  if((m=t.match(/^([a-z]+)'m$/)))return[m[1]+' am'];
+  if((m=t.match(/^([a-z]+)'re$/)))return[m[1]+' are'];
+  if((m=t.match(/^([a-z]+)'ve$/)))return[m[1]+' have'];
+  if((m=t.match(/^([a-z]+)'ll$/)))return[m[1]+' will'];
+  if((m=t.match(/^([a-z]+)'d$/)))return[m[1]+' would',m[1]+' had'];
+  if((m=t.match(/^([a-z]+)'s$/))&&SPRON.has(m[1]))return[m[1]+' is',m[1]+' has'];
+  return[t];
+}
+function enForms(s){
+  let out=[''];
+  for(const t of enNorm(s).split(' ')){const alts=expTok(t),n=[];for(const o of out)for(const a of alts)n.push(o?o+' '+a:a);out=n.slice(0,64)}
+  return out;
+}
+function enMatch(w,given){
+  if(enAnswers(w).has(enNorm(given)))return true;
+  const want=new Set();for(const a of enAnswers(w))for(const f of enForms(a))want.add(f);
+  return enForms(given).some(f=>want.has(f));
+}
 function quizHtml(){
   if(!Q)return topbar('')+'<div class="empty-note">Нет активной сессии</div>';
   const it=Q.items[0];
@@ -1173,7 +1201,7 @@ function statsHtml(){
 
 /* ---------- settings ---------- */
 const GPT_PROMPT='Составь список слов и фраз для изучения английского. Формат: CSV, разделитель — точка с запятой, три колонки: en;ru;note. В колонке note короткий пример или заметка (можно оставить пустой). Без заголовка и без нумерации, каждая запись с новой строки, кодировка UTF-8. Выдай результат одним блоком кода.\n\nПример:\nI need to check the address.;Мне нужно проверить адрес.;Need to + глагол — необходимость\nbring;приносить · привозить;';
-const APP_VER='26 · 10.12.2026';
+const APP_VER='27 · 10.12.2026';
 function settingsHtml(){
   const total=WORDS.length,L=lists.learned().length;
   return topbar('Настройки','<span class="ic"></span>')+`<div class="sec">
@@ -1346,7 +1374,7 @@ const A={
     if(Q.locked)return;
     const a=$('#ans');const val=enNorm(a.value);if(!val){a.focus();return}
     Q.locked=true;const it=Q.items[0],w=it.w;
-    const ok=enAnswers(w).has(val);
+    const ok=enMatch(w,a.value);
     a.blur();a.classList.add(ok?'ok':'bad');a.disabled=true;$('#chk').style.display='none';$('#idk').style.display='none';
     answered(ok,a.value);afterAnswerFlow(ok,w);
   },
