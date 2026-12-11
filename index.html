@@ -320,6 +320,8 @@ function topbar(title,right){return `<div class="top"><button class="ic" data-ac
 function soundBtn(){return `<button class="ic" data-act="sound" aria-label="Звук">${S.set.sound?ICO.spk:ICO.spkoff}</button>`}
 
 function render(){
+  // a focused field must lose focus before it is removed, or iOS keeps the page shifted after the keyboard hides
+  const ae=document.activeElement;if(ae&&ae!==document.body&&app.contains(ae)&&ae.blur)ae.blur();
   const v=view.name;
   if(v==='home')app.innerHTML=homeHtml();
   else if(v==='learnPick')app.innerHTML=learnPickHtml();
@@ -572,6 +574,8 @@ function feedbackHtml(w,ok){
   const t=Q&&Q.cur&&Q.cur.type;
   const lines=String(w.note||'').split('\n').map(x=>x.trim()).filter(Boolean);
   const nt=lines.map(l=>/[А-Яа-яЁё]/.test(l)||/\+/.test(l)?`<div class="gr">${esc(l)}</div>`:`<div class="exm">${esc(l)}</div>`).join('');
+  // in "listen and build/write" the translation was never shown, so after a right answer it is shown to check yourself
+  if(ok&&(t==='listenbuild'||t==='listenwrite'))return `<div class="ans">Верно!</div><div class="tr">${esc(nodash(w.ru))}</div>`;
   if(ok&&t!=='ru'&&t!=='listen')return `<div class="ans">Верно!</div>`;
   return `${t==='ru'?'':`<div class="ans">${ok?'Верно!':'Правильный ответ:'} <b>${esc(w.en)}</b></div>`}<div class="tr">${esc(nodash(w.ru))}</div>${nt}`;
 }
@@ -587,7 +591,8 @@ function afterAnswerFlow(ok,w){
   const fb=$('#fb');fb.innerHTML=feedbackHtml(w,ok);
   const hasEx=exampleList(w).length>0;
   const speakIt=!ok||Q.cur.type!=='ru';
-  if(ok&&!hasEx&&Q.cur.type!=='ru'&&Q.cur.type!=='listen'){if(speakIt)speak(w.en);setTimeout(()=>{if(view.name==='quiz'){render()}},speakIt?1400:700)}
+  // listening tasks wait for «Следующее слово», so there is time to read the translation
+  if(ok&&!hasEx&&!['ru','listen','listenbuild','listenwrite'].includes(Q.cur.type)){if(speakIt)speak(w.en);setTimeout(()=>{if(view.name==='quiz'){render()}},speakIt?1400:700)}
   else{nextBtn(w);if(speakIt)speak(w.en)}
 }
 function finishQuiz(){
@@ -1168,7 +1173,7 @@ function statsHtml(){
 
 /* ---------- settings ---------- */
 const GPT_PROMPT='Составь список слов и фраз для изучения английского. Формат: CSV, разделитель — точка с запятой, три колонки: en;ru;note. В колонке note короткий пример или заметка (можно оставить пустой). Без заголовка и без нумерации, каждая запись с новой строки, кодировка UTF-8. Выдай результат одним блоком кода.\n\nПример:\nI need to check the address.;Мне нужно проверить адрес.;Need to + глагол — необходимость\nbring;приносить · привозить;';
-const APP_VER='24 · 10.12.2026';
+const APP_VER='26 · 10.12.2026';
 function settingsHtml(){
   const total=WORDS.length,L=lists.learned().length;
   return topbar('Настройки','<span class="ic"></span>')+`<div class="sec">
@@ -1342,12 +1347,12 @@ const A={
     const a=$('#ans');const val=enNorm(a.value);if(!val){a.focus();return}
     Q.locked=true;const it=Q.items[0],w=it.w;
     const ok=enAnswers(w).has(val);
-    a.classList.add(ok?'ok':'bad');a.disabled=true;$('#chk').style.display='none';$('#idk').style.display='none';
+    a.blur();a.classList.add(ok?'ok':'bad');a.disabled=true;$('#chk').style.display='none';$('#idk').style.display='none';
     answered(ok,a.value);afterAnswerFlow(ok,w);
   },
   idk(){
     if(Q.locked)return;Q.locked=true;const it=Q.items[0],w=it.w;
-    const a=$('#ans');a.classList.add('bad');a.disabled=true;$('#chk').style.display='none';$('#idk').style.display='none';
+    const a=$('#ans');a.blur();a.classList.add('bad');a.disabled=true;$('#chk').style.display='none';$('#idk').style.display='none';
     answered(false,'(не знаю)');afterAnswerFlow(false,w);
   },
   next(){render()},
@@ -1425,6 +1430,12 @@ app.addEventListener('input',e=>{
 // while typing the answer the keyboard is open: a tap on the speaker must not take focus away from the field,
 // otherwise on iPhone the tap only closes the keyboard, the page jumps and the button never gets the click
 app.addEventListener('mousedown',e=>{if(e.target.closest('[data-act="say"],[data-act="sayhint"]')&&document.activeElement&&document.activeElement.id==='ans')e.preventDefault()});
+// iOS: when the keyboard hides, the page can stay shifted and taps land above the buttons they are aimed at
+// (e.g. «Следующее слово» opens the examples, «Закрыть» misses); a tiny real scroll makes iOS line everything up again
+document.addEventListener('focusout',e=>{
+  if(!/^(INPUT|TEXTAREA)$/.test(e.target.tagName))return;
+  setTimeout(()=>{const f=document.activeElement;if(f&&/^(INPUT|TEXTAREA)$/.test(f.tagName))return;const y=window.scrollY;window.scrollTo(0,y+1);window.scrollTo(0,y)},120);
+});
 app.addEventListener('keydown',e=>{
   if(e.target.id==='ans'&&e.key==='Enter'){e.preventDefault();A.check()}
 });
