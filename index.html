@@ -76,6 +76,8 @@ button:disabled{cursor:default}
 .row .okd{width:10px;height:10px;border-radius:50%;background:var(--green);flex:0 0 auto;margin-right:6px}
 .row.sel{outline:3px solid var(--green);outline-offset:-3px}
 .exr{display:flex;align-items:flex-start;gap:6px;margin:0 0 18px}.exb{flex:1;min-width:0;cursor:pointer}.exen{font-size:21px;line-height:1.35}.exen b{color:#5fe000;font-weight:600}.extr{margin-top:6px;font-size:19px;line-height:1.35;background:#474747;color:transparent;border-radius:6px;padding:3px 6px;user-select:none;-webkit-user-select:none}.extr.on{background:none;color:#fff;padding:3px 0;user-select:text;-webkit-user-select:text}
+.syn{font-size:19px;line-height:1.4;color:#e6e6e6;margin-top:6px}.syn b{color:#8aff3f}
+.ruh{font-size:19px;color:#ffd36b;margin:6px 0 2px}
 .hrow{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin-top:12px}
 .bslots{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;min-height:60px;margin:6px 0 22px}
 .bsl{min-width:34px;height:54px;border-bottom:3px solid #8a8a8a;font-size:32px;font-weight:700;color:#fff;padding:0 4px;text-align:center}
@@ -113,12 +115,13 @@ button:disabled{cursor:default}
 .qwrap.answered{padding-bottom:calc(150px + var(--badge))}
 .qbottom{display:none;position:fixed;left:0;right:0;bottom:0;z-index:5;background:linear-gradient(#2f2f2f00,var(--bg) 22%);padding:22px 18px calc(14px + var(--badge) + env(safe-area-inset-bottom));text-align:center}
 .qbottom.on{display:block}
-.qwrap.rated{padding-bottom:calc(285px + var(--badge))}
+.qwrap.rated{padding-bottom:calc(305px + var(--badge))}
 .qbottom .rtop .qex{flex:1;margin:0}
 .rq{font-size:17px;color:#cfcfcf;margin:2px 0 8px}
+.rc{font-size:14px;color:#8fd16a;margin-top:2px}
 .rrow{display:flex;gap:8px;max-width:560px;margin:0 auto}
-.rb{flex:1 1 0;min-width:0;border-radius:18px;padding:11px 2px;color:#fff;text-align:center}.rb b{display:block;font-size:15px;letter-spacing:-.2px;line-height:1.25}.rb small{display:block;font-size:13px;margin-top:2px;opacity:.85}
-.rb.r1{background:#a33}.rb.r2{background:#8a6410}.rb.r3{background:#2f8200}
+.rb{flex:1 1 0;min-width:0;border-radius:18px;padding:11px 2px;color:#fff;text-align:center}.rb b{display:block;font-size:17px;letter-spacing:-.2px;line-height:1.25}.rb small{display:block;font-size:13px;margin-top:2px;opacity:.85}
+.rb.r2{background:#8a6410}.rb.r3{background:#2f8200}
 .skl{margin:10px 0 14px}.skl div{display:flex;align-items:baseline;gap:10px;padding:5px 0;font-size:16px}.skl span{flex:0 0 96px}.skl i{font-style:normal;letter-spacing:2px;color:#5fe000}.skl u{text-decoration:none;color:#666}.skl small{flex:1;text-align:right;font-size:14px;color:#b5b5b5}
 .qbottom .qex{display:block;margin:0 auto 6px;padding:8px 16px;font-size:19px;color:#fff}
 .qbottom .qrow{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto}.qbottom .qrow .btn{flex:1;margin:0;width:auto;font-size:21px;padding:15px}.qbottom .qrow .ic{width:52px;height:52px;flex:0 0 auto}.qbottom .qrow .ic svg{width:34px;height:34px}
@@ -205,6 +208,7 @@ const dueIn=days=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+
 const MON=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
 const fmtDate=t=>{const d=new Date(t);return d.getDate()+' '+MON[d.getMonth()]};
 const IV=[0,1,2,4,7,14,30,60,120,240];
+const CONS=3; // days in a row a new or shaky word is repeated before the pauses start to grow
 const plural=(n,a,b,c)=>{n=Math.abs(n)%100;const m=n%10;if(n>10&&n<20)return c;if(m>1&&m<5)return b;if(m===1)return a;return c};
 const wordsRu=n=>n+' '+plural(n,'слово','слова','слов');
 const ICO={
@@ -286,7 +290,7 @@ const lists={
   hidden:()=>WORDS.filter(hidden)
 };
 const learnOrder=()=>lists.unlearned().sort((a,b)=>(a.cust?0:1)-(b.cust?0:1)||a.n-b.n);
-function markLearned(w,known){const e=ens(w.key);const now=Date.now();if(known){e.l=now-DAY;e.s=4;e.d=dueIn(7)}else{e.l=now;e.s=1;e.d=dueIn(1)}delete e.k;save()}
+function markLearned(w,known){const e=ens(w.key);const now=Date.now();if(known){e.l=now-DAY;e.s=4;e.d=dueIn(7)}else{e.l=now;e.s=1;e.d=dueIn(1)}delete e.k;delete e.c;delete e.cs;if(!known)e.c=CONS;save()}
 function nodash(s){return String(s).replace(/\s+/g,' ').trim()}
 
 /* ---------- speech ---------- */
@@ -433,7 +437,9 @@ const toks=t=>String(t).toLowerCase().replace(/[^a-zа-яё' ]/g,' ').split(/\s+
 const stem=t=>t.length>5?t.slice(0,t.length-2):t;
 // token stems are computed once per card (the cache is dropped when buildWords() recreates the cards)
 const tokStems=w=>w._ts||(w._ts={e:new Set(toks(w.en).map(stem)),r:new Set(toks(w.ru).map(stem))});
-const meanN=w=>w._mn||(w._mn=meanings(w).map(norm));
+/* meanings for comparing two cards: notes in brackets and punctuation are dropped, «ё» = «е», and variants inside one
+   meaning count separately («мой, моё» fits «мой» too), so two options that both fit the question are never shown together */
+const meanN=w=>w._mn||(w._mn=[...new Set(meanings(w).flatMap(m=>m.replace(/\([^)]*\)/g,' ').split(isSent(w)?/[.?!…]+/:/[,;\/]/)).map(m=>norm(m.replace(/ё/gi,'е').replace(/[.,?!…«»"]/g,' '))).filter(Boolean))],w._mn.length?w._mn:(w._mn=meanings(w).map(norm)));
 /* "recent" words for distractors: the last 30 learned words, the words of a short session itself, and the pack in a pack session */
 function nearKeys(words,extra){
   const s=new Set(lists.learned().sort((a,b)=>(E(b).l||0)-(E(a).l||0)).slice(0,30).map(w=>w.key));
@@ -501,6 +507,16 @@ function enMatch(w,given){
   const want=new Set();for(const a of enAnswers(w))for(const f of enForms(a))want.add(f);
   return enForms(given).some(f=>want.has(f));
 }
+/* typing from a Russian question: another card is a right answer too if it has every meaning shown in the question (диван: couch / sofa).
+   Notes in brackets count as part of the meaning, and a question with its own example (w.h) has only one answer */
+// «он, она, оно» are separate variants, but «Минуточку, пожалуйста.» or «такой же, как» are one meaning
+const askSplit=(w,m)=>{const p=m.split(',');return !isSent(w)&&!w.en.includes(',')&&p.every(x=>!/\s/.test(x.trim()))?p:[m]};
+const askM=w=>meanings(w).flatMap(m=>askSplit(w,m)).map(m=>norm(m.replace(/ё/gi,'е').replace(/[.?!…]/g,' '))).filter(Boolean);
+function synonymOf(w,given){
+  if(w.h)return null;
+  const need=askM(w);if(!need.length)return null;
+  return WORDS.find(x=>{if(x.key===w.key||x.h)return false;const has=new Set(askM(x));return need.every(m=>has.has(m))&&enMatch(x,given)})||null;
+}
 function quizHtml(){
   if(!Q)return topbar('')+'<div class="empty-note">Нет активной сессии</div>';
   const it=Q.items[0];
@@ -508,7 +524,7 @@ function quizHtml(){
   const w=it.w,type=it.steps[it.si];
   const prog=Math.round(Q.done/Q.total*100);
   let body='';
-  Q.locked=false;Q.rate=null;
+  Q.locked=false;Q.rate=null;Q.syn=null;
   if(type==='ru'||type==='en'||type==='listen'){
     const field=type==='en'?'en':'ru';
     const correct=field==='ru'?shortRu(w):w.en;
@@ -516,18 +532,18 @@ function quizHtml(){
     Q.cur={type,field,correct,opts,ci:opts.indexOf(correct)};
     let prompt;
     if(type==='ru')prompt=`<div class="big">${esc(w.en)}</div><button class="spk" data-act="say" data-t="${esc(w.en)}" aria-label="Произнести">${ICO.spk}</button><div class="hint">Выберите перевод</div>`;
-    else if(type==='en')prompt=`<div class="big ru">${esc(nodash(w.ru))}</div><div class="hint">Выберите перевод на английский</div>`;
+    else if(type==='en')prompt=`${ruBig(w)}<div class="hint">Выберите перевод на английский</div>`;
     else prompt=`<button class="spk" style="width:96px;height:96px;margin:0" data-act="say" data-t="${esc(w.en)}" aria-label="Послушать"><svg viewBox="0 0 24 24" style="width:48px;height:48px">${ICO.spk.replace(/<\/?svg[^>]*>/g,'')}</svg></button><div class="hint">Послушайте и выберите перевод</div>`;
     body=`<div class="qprompt">${prompt}</div><div class="fb" id="fb"></div><div class="opts">${opts.map((o,i)=>`<button class="opt" data-act="pick" data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
   }else if(type==='build'||type==='listenbuild'){
     Q.cur=buildSetup(w,type);
-    const prompt=type==='build'?`<div class="big ru">${esc(nodash(w.ru))}</div><div class="hint">Составьте слово по-английски</div>`
+    const prompt=type==='build'?`${ruBig(w)}<div class="hint">Составьте слово по-английски</div>`
       :`<button class="spk" style="width:96px;height:96px;margin:0" data-act="say" data-t="${esc(w.en)}" aria-label="Послушать"><svg viewBox="0 0 24 24" style="width:48px;height:48px">${ICO.spk.replace(/<\/?svg[^>]*>/g,'')}</svg></button><div class="hint">Послушайте и составьте слово</div>`;
     body=`<div class="qprompt">${prompt}<div class="hrow"><button class="small-btn" id="bhintb" data-act="bhint">Подсказка: подставить букву</button>${type==='build'?SAYHINT:''}</div></div><div class="fb" id="fb"></div><div class="bslots" id="bslots"></div><div class="btiles" id="btiles"></div>`;
   }else{
     Q.cur={type};
     let prompt;
-    if(type==='write')prompt=`<div class="big ru">${esc(nodash(w.ru))}</div><div class="hint">Напишите по-английски</div><div class="hrow">${SAYHINT}</div>`;
+    if(type==='write')prompt=`${ruBig(w)}<div class="hint">Напишите по-английски</div><div class="hrow">${SAYHINT}</div>`;
     else prompt=`<button class="spk" style="width:96px;height:96px;margin:0" data-act="say" data-t="${esc(w.en)}" aria-label="Послушать"><svg viewBox="0 0 24 24" style="width:48px;height:48px">${ICO.spk.replace(/<\/?svg[^>]*>/g,'')}</svg></button><div class="hint">Послушайте и напишите по-английски</div>`;
     body=`<div class="qprompt">${prompt}</div><div class="fb" id="fb"></div>
       <input id="ans" class="ainp" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Ответ" enterkeyhint="done">
@@ -537,6 +553,8 @@ function quizHtml(){
   if(Q.kind==='review')body=body.replace('<div class="qprompt">','<div class="qprompt">'+`<button class="shuf ${S.set.rnd?'on':''}" data-act="shuf" aria-label="Случайный порядок" aria-pressed="${!!S.set.rnd}"><svg viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>`);
   return topbar(Q.kind==='learn'?'Изучение слов':(Q.kind==='pack'?Q.extra.title:(CATN[(Q.extra||{}).c]||'Повторение')))+`<div class="qbar"><i style="width:${prog}%"></i></div><div class="qwrap">${body}</div><div class="qbottom" id="qbottom"></div>`;
 }
+// Russian question; w.h = a short Russian example for words whose translation alone fits two answers (наш: our / ours)
+const ruBig=w=>`<div class="big ru">${esc(nodash(w.ru))}</div>${w.h?`<div class="ruh">${esc(w.h)}</div>`:''}`;
 // RU→EN tasks show no speaker (the sound gives the answer away), so listening is offered as a hint
 const SAYHINT=`<button class="small-btn" data-act="sayhint">Подсказка: послушать</button>`;
 function buildSetup(w,type){
@@ -583,7 +601,9 @@ function afterQuizRender(){
   if(type==='write'||type==='listenwrite'){const a=$('#ans');if(a)setTimeout(()=>a.focus(),250)}
 }
 const seenAt=w=>{const e=E(w);return Math.max(e.r||0,e.l||0)};
-const cmpRev=(a,b)=>seenAt(a)-seenAt(b)||a.n-b.n;
+// words in consolidation that are due today go first, otherwise a batch of 20 could leave them out
+const consDue=w=>{const e=E(w),now=Date.now();return e.c?e.d<=now:Object.values(e.k||{}).some(x=>x.c&&x.d<=now)};
+const cmpRev=(a,b)=>consDue(b)-consDue(a)||seenAt(a)-seenAt(b)||a.n-b.n;
 /* ---------- memory per skill ----------
    Every learned word has up to three independent records E(w).k[skill]={s:step in IV, d:due, g:last score, r:last time}.
    A record appears when the skill is checked for the first time and starts from the common step/date (e.s, e.d).
@@ -593,31 +613,49 @@ const SK_OF={ru:'tr',en:'tr',listen:'au',build:'sp',listenbuild:'sp',write:'sp',
 // spelling a word from its translation / by ear also proves the translation / the listening skill
 const SK_ALSO={build:'tr',write:'tr',listenbuild:'au',listenwrite:'au'};
 const SK_TYPES={tr:['ru','en'],au:['listen'],sp:['build','listenbuild','write']};
-/* score g: 0 = wrong answer, 1 = remembered only with the options/letters/a hint, 2 = with effort, 3 = easily */
+/* Consolidation: a new word (e.c) or a shaky skill (record.c) is asked every day until it is remembered easily on CONS different days.
+   c = days left. Any score below "easily" starts the count again. While a new word has e.c it has no skill records;
+   e.cs lists the skills already checked, so that each day checks another one. */
+/* score g: 0 = wrong answer, 1 = right with a hint, 2 = with effort, 3 = easily */
 function applyReview(w,g,type){
-  const e=ens(w.key),now=Date.now();e.r=now;
+  const e=ens(w.key),now=Date.now(),today=sod(),seen=Math.max(e.r||0,e.l||0);e.r=now;
   if(g===0)e.w=1;else if(g>1)e.w=0;
   if(learned(w)){
-    const sk=SK_OF[type],k=e.k||(e.k={}),c=k[sk]||(k[sk]={s:e.s||1,d:e.d||0}),due=c.d<=now;
-    const half=n=>dueIn(Math.max(1,Math.ceil(n/2)));
-    c.g=g;c.r=now;
-    if(g<2){c.s=Math.max(1,c.s-2);c.d=dueIn(g)}
-    else if(g===2){const d=half(IV[c.s]);c.d=due?d:Math.min(c.d,d)}
-    else if(due){c.s=Math.min(c.s+1,IV.length-1);c.d=isHard(w)?half(IV[c.s]):dueIn(IV[c.s])}
-    // one question per word a day: the other skills that are due move to tomorrow (or further, if this answer proves them too)
-    if(g>0)for(const o in k){const x=k[o];if(o!==sk&&x.d<=now)x.d=g===3&&SK_ALSO[type]===o?dueIn(IV[x.s]):dueIn(1)}
-    e.d=Math.min(...Object.values(k).map(x=>x.d));
+    const sk=SK_OF[type],also=g===3?SK_ALSO[type]:'';
+    const pause=s=>dueIn(isHard(w)?Math.max(1,Math.ceil(IV[s]/2)):IV[s]);
+    // an easy day of consolidation: counted once a day, after the last one the pauses go on from step s (2 days or more)
+    const step=(x,last)=>{if(last<today)x.c--;if(x.c>0)x.d=dueIn(1);else{delete x.c;x.s=Math.max(2,x.s||1);x.d=pause(x.s)}};
+    if(e.c&&g===3){
+      if(seen<today)e.cs=[...new Set([...(e.cs||[]),sk,...(also?[also]:[])])];
+      step(e,seen);
+    }else{
+      delete e.c;
+      const k=e.k||(e.k={}),c=k[sk]||(k[sk]={s:e.s||1,d:e.d||0}),due=c.d<=now,last=c.r||0;
+      c.g=g;c.r=now;
+      if(g<3){
+        // the step is lowered once when the consolidation starts, and a little more for every new failure
+        c.s=Math.max(1,c.s-(g<2?(c.c?1:2):(c.c?0:1)));c.c=CONS;c.d=dueIn(g?1:0);
+      }else if(c.c){if(c.d<=dueIn(1))step(c,last)}
+      else if(due){c.s=Math.min(c.s+1,IV.length-1);c.d=pause(c.s)}
+      // one question per word a day: the other skills that are due move to tomorrow (or further, if this answer proves them too)
+      if(g>0)for(const o in k){const x=k[o];if(o===sk||x.d>now)continue;
+        if(also!==o)x.d=dueIn(1);else if(x.c){step(x,x.r||0);x.r=now}else x.d=dueIn(IV[x.s])}
+      e.d=Math.min(...Object.values(k).map(x=>x.d));
+    }
   }
   save();
 }
 function grade(w,g,type){applyReview(w,g,type);if(g===3)hardOk(w);else if(g===1)hardErr(w)}
 // the score can be given after the answer is already counted: the fields below are put back and counted again
-const GF=['s','d','r','w','ec','ok','k'];
+const GF=['s','d','r','w','ec','ok','k','c','cs'];
 const snapOf=w=>{const e=E(w),o={};for(const f of GF)if(e[f]!==undefined)o[f]=e[f];return JSON.stringify(o)};
 function regrade(r,g){const e=ens(r.w.key),o=JSON.parse(r.snap);for(const f of GF){if(o[f]===undefined)delete e[f];else e[f]=o[f]}grade(r.w,g,r.type)}
 /* mixed mode: ask what is remembered worst. Due skills with a low score first, then due ones, then never checked; otherwise the lowest step */
 function pickSkill(w){
-  const k=E(w).k||{},now=Date.now(),ids=Object.keys(SK);
+  const e=E(w),k=e.k||{},now=Date.now(),ids=Object.keys(SK),any=a=>a[Math.floor(Math.random()*a.length)];
+  // consolidation goes first: a new word is checked in another way every day, a shaky skill is repeated itself
+  if(e.c){const a=ids.filter(o=>!(e.cs||[]).includes(o));return any(a.length?a:ids)}
+  const cons=ids.filter(o=>k[o]&&k[o].c&&k[o].d<=now);if(cons.length)return any(cons);
   let wt=ids.map(o=>{const c=k[o];return !c?3:c.d<=now?(c.g<2?12:6):0});
   if(!wt.some(Boolean))wt=ids.map(o=>(k[o].g<2?3:1)/k[o].s);
   let x=Math.random()*wt.reduce((p,v)=>p+v,0);
@@ -653,19 +691,22 @@ function feedbackHtml(w,ok){
   const t=Q&&Q.cur&&Q.cur.type;
   const lines=String(w.note||'').split('\n').map(x=>x.trim()).filter(Boolean);
   const nt=lines.map(l=>/[А-Яа-яЁё]/.test(l)||/\+/.test(l)?`<div class="gr">${esc(l)}</div>`:`<div class="exm">${esc(l)}</div>`).join('');
+  if(ok&&Q.syn)return `<div class="ans">Верно!</div><div class="syn">«${esc(Q.syn.en)}» тоже подходит. Было загадано: <b>${esc(w.en)}</b></div>`;
   // in "listen and build/write" the translation was never shown, so after a right answer it is shown to check yourself
   if(ok&&(t==='listenbuild'||t==='listenwrite'))return `<div class="ans">Верно!</div><div class="tr">${esc(nodash(w.ru))}</div>`;
   if(ok&&t!=='ru'&&t!=='listen')return `<div class="ans">Верно!</div>`;
   return `${t==='ru'?'':`<div class="ans">${ok?'Верно!':'Правильный ответ:'} <b>${esc(w.en)}</b></div>`}<div class="tr">${esc(nodash(w.ru))}</div>${nt}`;
 }
-const RATE1={ru:'По вариантам',en:'По вариантам',listen:'По вариантам',build:'По буквам',listenbuild:'По буквам',write:'Наугад',listenwrite:'Наугад'};
 function rateHtml(w){
   const r=Q.rate,sk=SK_OF[r.type];
   // the date under each score is calculated by the same code that applies it
-  const when=[1,2,3].map(g=>{regrade(r,g);return inDays(E(w).k[sk].d)});
+  const old=JSON.parse(r.snap),o=old.c?old:(old.k||{})[sk]||{},last=old.c?Math.max(old.r||0,E(w).l||0):o.r||0;
+  const cons=o.c?`<div class="rc">Закрепление: ${last<sod()?`день ${CONS-o.c+1} из ${CONS}`:o.c===CONS?'счёт дней начнётся завтра':'сегодня уже засчитано'}</div>`:'';
+  // two scores are offered: 2 = with effort (or guessed), 3 = easily; 0 and 1 are set by the app itself for a mistake and a hint
+  const when=[2,3].map(g=>{regrade(r,g);const e=E(w);return g<3?CONS+' дня подряд':inDays(((e.k||{})[sk]||e).d)});
   return `<div class="qrow rtop"><button class="ic" data-act="qhide" data-k="${esc(w.key)}" aria-label="Скрыть слово">${ICO.eye}</button><button class="small-btn qex" data-act="examples" data-k="${esc(w.key)}">Смотреть примеры</button><button class="ic" data-act="qfav" data-k="${esc(w.key)}" id="qfav" aria-label="В избранное">${isFav(w)?ICO.starf:ICO.star}</button></div>
-    <div class="rq">${SK[sk]}: как вспомнили?</div>
-    <div class="rrow">${[RATE1[r.type],'С трудом','Легко'].map((t,i)=>`<button class="rb r${i+1}" data-act="rate" data-g="${i+1}"><b>${t}</b><small>${when[i]}</small></button>`).join('')}</div>`;
+    <div class="rq">${SK[sk]}: как вспомнили?${cons}</div>
+    <div class="rrow">${['С трудом','Легко'].map((t,i)=>`<button class="rb r${i+2}" data-act="rate" data-g="${i+2}"><b>${t}</b><small>${when[i]}</small></button>`).join('')}</div>`;
 }
 function nextBtn(w){
   const qb=$('#qbottom');if(!qb)return;
@@ -684,7 +725,7 @@ function afterAnswerFlow(ok,w){
   const hasEx=exampleList(w).length>0;
   const speakIt=!ok||Q.cur.type!=='ru';
   // listening tasks wait for «Следующее слово», so there is time to read the translation
-  if(ok&&!hasEx&&!Q.rate&&!['ru','listen','listenbuild','listenwrite'].includes(Q.cur.type)){if(speakIt)speak(w.en);setTimeout(()=>{if(view.name==='quiz'){render()}},speakIt?1400:700)}
+  if(ok&&!hasEx&&!Q.rate&&!Q.syn&&!['ru','listen','listenbuild','listenwrite'].includes(Q.cur.type)){if(speakIt)speak(w.en);setTimeout(()=>{if(view.name==='quiz'){render()}},speakIt?1400:700)}
   else{nextBtn(w);if(speakIt)speak(w.en)}
 }
 function finishQuiz(){
@@ -699,7 +740,7 @@ function resultHtml(){
   const pct=q.total?Math.round(q.first/q.total*100):0;
   return topbar('',soundBtn())+`<div class="center"><div class="stack">
     <h2>${learn?'Отлично!':'Готово!'}</h2>
-    <p>${learn?`Вы выучили <b class="green-t">${wordsRu(q.total)}</b>.<br>`:''}С первого раза верно: <b class="green-t">${q.first} из ${q.total}</b> (${pct}%)${q.miss?`<br>Ошибок: ${q.miss}`:''}${(g=>g[1]||g[2]||g[3]?`<br><span style="font-size:16px;color:#cfcfcf">Легко: ${g[3]||0} · с трудом: ${g[2]||0} · по подсказке: ${g[1]||0}</span>`:'')(q.grades)}${learn?'<br><span style="font-size:15px;color:#a9a9a9">Первое повторение — завтра.</span>':''}</p>
+    <p>${learn?`Вы выучили <b class="green-t">${wordsRu(q.total)}</b>.<br>`:''}С первого раза верно: <b class="green-t">${q.first} из ${q.total}</b> (${pct}%)${q.miss?`<br>Ошибок: ${q.miss}`:''}${(g=>g[2]||g[3]?`<br><span style="font-size:16px;color:#cfcfcf">Легко: ${g[3]||0} · с трудом: ${g[2]||0}</span>`:'')(q.grades)}${learn?'<br><span style="font-size:15px;color:#a9a9a9">Теперь закрепление: 3 дня подряд, начиная с завтра.</span>':''}</p>
     ${learn?`<button class="btn light" data-act="learnPickR">Учить дальше</button>`:`<button class="btn light" data-act="again">Ещё раз</button>`}
     <button class="btn ghost" data-act="home">На главную</button>
   </div></div>`;
@@ -723,7 +764,7 @@ function modesHtml(){
       const rn=revLimit(n);
       const opts=[[20,'20'],[50,'50'],[0,'Все ('+n+')']].filter(([k])=>!k||k<n);
       return `<p style="font-size:16px;margin:0 0 8px">Сколько слов повторить</p><div class="seg">${opts.map(([k,t])=>`<button class="${rn===k?'on':''}" data-act="revn" data-n="${k}">${t}</button>`).join('')}</div>
-      <p style="font-size:14px;color:#a9a9a9;margin:0 0 18px">Сначала идут слова, которые вы дольше всего не повторяли. В следующий раз продолжите со следующих.</p>`})()}
+      <p style="font-size:14px;color:#a9a9a9;margin:0 0 18px">Сначала идут слова на закреплении, затем те, которые вы дольше всего не повторяли. В следующий раз продолжите со следующих.</p>`})()}
     <h2>Выберите режим</h2>
     <p>Используйте различные режимы обучения для эффективного освоения английского</p>
     ${m.map(([k,t])=>`<button class="btn light" data-act="revmode" data-m="${k}">${t}</button>`).join('')}
@@ -734,8 +775,9 @@ function startReview(c,mode){
   const pool=lists[c]();
   if(!pool.length){toast('В этой категории пока нет слов');return}
   // all words of the category, least recently seen first (so an interrupted session continues with unseen words next time)
-  let words=S.set.rnd?shuffle(pool):pool.slice().sort(cmpRev);
+  let words=S.set.rnd?shuffle(pool).sort((a,b)=>consDue(b)-consDue(a)):pool.slice().sort(cmpRev);
   const lim=revLimit(words.length);if(lim)words=words.slice(0,lim);
+  if(S.set.rnd)words=shuffle(words);
   startQuiz('review',words,mode,{c,mode});
 }
 function startMode(m){if(view.params.c==='pack')startPack(view.params.pid,m);else startReview(view.params.c,m)}
@@ -800,8 +842,8 @@ function openWord(k){
   sheet(`<div class="sh-h"><div class="big">${esc(w.en)}</div><button class="ic" data-act="say" data-t="${esc(w.en)}">${ICO.spk}</button></div>
   <div class="sh-ru">${esc(nodash(w.ru))}</div>
   ${w.note?`<div class="note">${esc(w.note)}</div>`:''}
-  <div class="meta">${esc(w.lv)} · ${esc(w.tp)}${L?' · выучено':''}${L&&e.d?' · повтор: '+(e.d<=Date.now()?'сегодня':fmtDate(e.d)):''}${e.w?' · есть ошибки':''}${isHard(w)?' · трудное слово':''}</div>
-  ${L?`<div class="skl">${Object.keys(SK).map(o=>{const c=(e.k||{})[o],n=c?skLevel(c):0;return `<div><span>${SK[o]}</span><i aria-label="${n} из 5">${'●'.repeat(n)}<u>${'●'.repeat(5-n)}</u></i><small>${c?inDays(c.d):'не проверялось'}</small></div>`}).join('')}</div>`:''}
+  <div class="meta">${esc(w.lv)} · ${esc(w.tp)}${L?' · выучено':''}${L&&e.d?' · повтор: '+(e.d<=Date.now()?'сегодня':fmtDate(e.d)):''}${L&&e.c?` · закрепление: ${CONS-e.c} из ${CONS}`:''}${e.w?' · есть ошибки':''}${isHard(w)?' · трудное слово':''}</div>
+  ${L?`<div class="skl">${Object.keys(SK).map(o=>{const c=(e.k||{})[o],ck=!c&&(e.cs||[]).includes(o),n=c?skLevel(c):ck?1:0;return `<div><span>${SK[o]}</span><i aria-label="${n} из 5">${'●'.repeat(n)}<u>${'●'.repeat(5-n)}</u></i><small>${c?(c.c?`закрепление ${CONS-c.c} из ${CONS}`:inDays(c.d)):ck?'проверено':'не проверялось'}</small></div>`}).join('')}</div>`:''}
   <div class="srow">${L?`<button class="btn ghost" data-act="unlearn" data-k="${esc(k)}">Сбросить прогресс</button>`:`<button class="btn light" data-act="learnone" data-k="${esc(k)}">Учить сейчас</button><button class="btn ghost" data-act="known" data-k="${esc(k)}">Уже знаю</button>`}</div>
   <div class="srow"><button class="btn ghost" data-act="editw" data-k="${esc(k)}">Изменить</button><button class="btn ghost" data-act="closesheet">Закрыть</button></div>`);
 }
@@ -1208,7 +1250,8 @@ function statsData(){
 }
 function wrongStr(r){return [...r.wrong.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([g,c])=>`«${g}»${c>1?' ×'+c:''}`).join(', ')}
 // words checked in a skill; weak = the last score was 0 or 1
-function skStat(o){const a=lists.learned().filter(w=>(E(w).k||{})[o]);return{n:a.length,weak:a.filter(w=>E(w).k[o].g<2)}}
+function skStat(o){const a=lists.learned().filter(w=>(E(w).k||{})[o]);return{n:a.length,weak:a.filter(w=>E(w).k[o].c)}}
+const newCons=()=>lists.learned().filter(w=>E(w).c);
 function statsReport(){
   const D=statsData(),L=lists.learned(),now=Date.now();
   const first=D.all.length?dstr(D.all[0].t):'—';
@@ -1229,8 +1272,8 @@ function statsReport(){
   out.push('=== ТОЧНОСТЬ ПО ТИПАМ ЗАДАНИЙ ===');
   for(const t of ANS_TYPES){const r=D.byType[t];if(r)out.push(`- ${TYPE_RU[t]}: ${pc(r.ok,r.n)} (${r.ok}/${r.n})`)}
   out.push('');
-  out.push('=== ПАМЯТЬ ПО НАВЫКАМ (слабо = в последний раз ошибся или вспомнил только по вариантам/подсказке) ===');
-  for(const o in SK){const d=skStat(o);out.push(`- ${SK[o]}: проверено слов ${d.n}, слабо ${d.weak.length}${d.weak.length?': '+d.weak.slice(0,40).map(w=>w.en).join('; '):''}`)}
+  out.push('=== ПАМЯТЬ ПО НАВЫКАМ (закрепление = слово повторяется каждый день, пока я 3 дня подряд не вспомню его легко) ===');out.push(`- Новых слов на закреплении: ${newCons().length}`);
+  for(const o in SK){const d=skStat(o);out.push(`- ${SK[o]}: проверено слов ${d.n}, на закреплении (вспомнил с трудом или ошибся) ${d.weak.length}${d.weak.length?': '+d.weak.slice(0,40).map(w=>w.en).join('; '):''}`)}
   out.push('');
   out.push('=== ТОЧНОСТЬ ПО УРОВНЯМ ===');
   for(const k of Object.keys(D.byLv).sort()){const r=D.byLv[k];out.push(`- ${k}: ${pc(r.ok,r.n)} (${r.ok}/${r.n})`)}
@@ -1265,7 +1308,7 @@ function statsHtml(){
   <div class="srow"><button class="btn light" style="max-width:none;font-size:18px" data-act="statdl">Скачать файл .txt</button></div>
   <p style="color:#a9a9a9;font-size:14px;line-height:1.5;margin:10px 2px 18px">Нажмите «Скопировать для GPT» и вставьте текст в чат GPT: в начале уже написано, что именно нужно сделать с этой статистикой.</p>
   <h3>Память по навыкам</h3>
-  <div class="card2" style="padding:12px 16px"><div class="skl" style="margin:0">${Object.keys(SK).map(o=>{const d=skStat(o);return `<div><span>${SK[o]}</span><small style="text-align:right">${d.n?`слабо: ${d.weak.length} из ${d.n}`:'ещё не проверялось'}</small></div>`}).join('')}</div></div>
+  <div class="card2" style="padding:12px 16px"><div class="skl" style="margin:0"><div><span>Новые слова</span><small style="text-align:right">закрепляются: ${newCons().length}</small></div>${Object.keys(SK).map(o=>{const d=skStat(o);return `<div><span>${SK[o]}</span><small style="text-align:right">${d.n?`закрепляются: ${d.weak.length} из ${d.n}`:'ещё не проверялось'}</small></div>`}).join('')}</div></div>
   <h3>Чаще всего ошибаюсь</h3>
   ${hard?`<div class="card2" style="padding:0;overflow:hidden">${hard}</div>`:'<div class="empty-note">Ошибок пока нет. Статистика начнёт копиться, когда вы пройдёте первые задания.</div>'}
   </div>`;
@@ -1273,7 +1316,7 @@ function statsHtml(){
 
 /* ---------- settings ---------- */
 const GPT_PROMPT='Составь список слов и фраз для изучения английского. Формат: CSV, разделитель — точка с запятой, три колонки: en;ru;note. В колонке note короткий пример или заметка (можно оставить пустой). Без заголовка и без нумерации, каждая запись с новой строки, кодировка UTF-8. Выдай результат одним блоком кода.\n\nПример:\nI need to check the address.;Мне нужно проверить адрес.;Need to + глагол — необходимость\nbring;приносить · привозить;';
-const APP_VER='28 · 18.12.2026';
+const APP_VER='33 · 19.12.2026';
 function settingsHtml(){
   const total=WORDS.length,L=lists.learned().length;
   return topbar('Настройки','<span class="ic"></span>')+`<div class="sec">
@@ -1324,7 +1367,7 @@ function restoreBackup(text){
     if(!j||j.app!=='english-words'||typeof j.st!=='object')throw 0;
     const nL=Object.values(j.st).filter(e=>e.l).length;
     if(!confirm(`Заменить текущие данные копией? В копии выучено слов: ${nL}, своих слов: ${(j.custom||[]).length}.`))return;
-    const d=defaults();S=Object.assign(d,j,{set:Object.assign(d.set,j.set||{})});S.favInit=true;normPacks();ensureSeed();save();buildWords();initHard();initSkills();toast('Данные восстановлены');home();
+    const d=defaults();S=Object.assign(d,j,{set:Object.assign(d.set,j.set||{})});S.favInit=true;normPacks();ensureSeed();save();buildWords();initHard();initSkills();initCons();toast('Данные восстановлены');home();
   }catch(e){toast('Это не файл резервной копии')}
 }
 function readFile(file,cb){const r=new FileReader();r.onload=()=>cb(String(r.result||''));r.onerror=()=>toast('Не удалось прочитать файл');r.readAsText(file,'utf-8')}
@@ -1446,7 +1489,9 @@ const A={
     if(Q.locked)return;
     const a=$('#ans');const val=enNorm(a.value);if(!val){a.focus();return}
     Q.locked=true;const it=Q.items[0],w=it.w;
-    const ok=enMatch(w,a.value);
+    let ok=enMatch(w,a.value);
+    // only for a Russian question: in a listening task the word that was heard must be written
+    if(!ok&&Q.cur.type==='write'){Q.syn=synonymOf(w,a.value);ok=!!Q.syn}
     a.blur();a.classList.add(ok?'ok':'bad');a.disabled=true;$('#chk').style.display='none';$('#idk').style.display='none';
     answered(ok,a.value);afterAnswerFlow(ok,w);
   },
@@ -1485,7 +1530,7 @@ const A={
   closesheet:closeSheet,
   learnone(t){closeSheet();startLearn([BYKEY.get(t.dataset.k)])},
   known(t){closeSheet();markLearned(BYKEY.get(t.dataset.k),true);toast('Отмечено выученным');render()},
-  unlearn(t){const e=ens(t.dataset.k);delete e.l;delete e.s;delete e.d;delete e.r;delete e.ec;delete e.ok;delete e.k;e.w=0;save();closeSheet();toast('Прогресс слова сброшен');render()},
+  unlearn(t){const e=ens(t.dataset.k);delete e.l;delete e.s;delete e.d;delete e.r;delete e.ec;delete e.ok;delete e.k;delete e.c;delete e.cs;e.w=0;save();closeSheet();toast('Прогресс слова сброшен');render()},
   editw(t){editSheet(t.dataset.k)},
   savew(t){saveWord(t.dataset.k||'')},
   delw(t){const w=BYKEY.get(t.dataset.k);if(!w||!w.cust)return;if(!confirm('Удалить «'+w.en+'»?'))return;S.custom.splice(w.ci,1);delete S.st[w.key];save();buildWords();closeSheet();toast('Удалено');render()},
@@ -1543,7 +1588,7 @@ app.addEventListener('keydown',e=>{
 document.addEventListener('keydown',e=>{
   if(view.name!=='quiz'||e.target.tagName==='INPUT')return;
   if(e.key==='Enter'&&$('#nxt'))A.next();
-  else if(Q&&Q.rate&&e.target.tagName!=='BUTTON'){const b=$('.rb.r'+(e.key==='Enter'?3:e.key));if(b)A.rate(b)}
+  else if(Q&&Q.rate&&e.target.tagName!=='BUTTON'){const b=$({1:'.rb.r2',2:'.rb.r3',Enter:'.rb.r3'}[e.key]||'.rb.none');if(b)A.rate(b)}
 });
 
 /* one-time: fill hard-word counters from the answer history recorded before this feature (one "session" = one day) */
@@ -1574,9 +1619,19 @@ function initSkills(){
   S.seed.sk=1;save();
 }
 
+/* one-time: words learned but never repeated and skills last remembered badly go through the consolidation.
+   Dates stay as they were: the days in a row start when the word comes up for repetition */
+function initCons(){
+  if(S.seed.cons)return;
+  for(const key in S.st){const e=S.st[key];if(!e.l||e.c)continue;
+    if(e.k){for(const o in e.k){const c=e.k[o];if(c.g<3&&!c.c)c.c=CONS}}
+    else if((e.s||1)===1)e.c=CONS}
+  S.seed.cons=1;save();
+}
+
 /* ---------- boot ---------- */
 normPacks();ensureSeed();
-buildWords();initHard();initSkills();
+buildWords();initHard();initSkills();initCons();
 render();
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{})}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
