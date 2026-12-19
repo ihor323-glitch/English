@@ -77,6 +77,12 @@ button:disabled{cursor:default}
 .row.sel{outline:3px solid var(--green);outline-offset:-3px}
 .exr{display:flex;align-items:flex-start;gap:6px;margin:0 0 18px}.exb{flex:1;min-width:0;cursor:pointer}.exen{font-size:21px;line-height:1.35}.exen b{color:#5fe000;font-weight:600}.extr{margin-top:6px;font-size:19px;line-height:1.35;background:#474747;color:transparent;border-radius:6px;padding:3px 6px;user-select:none;-webkit-user-select:none}.extr.on{background:none;color:#fff;padding:3px 0;user-select:text;-webkit-user-select:text}
 .syn{font-size:19px;line-height:1.4;color:#e6e6e6;margin-top:6px}.syn b{color:#8aff3f}
+#app .dfb,#sheet .dfb,.dfres .small-btn{color:#ffd36b;background:#4a4636;border-radius:14px;padding:10px 16px;font-size:16px;line-height:1.3;margin-top:8px}
+.dft{color:#cfcfcf;font-size:16px;line-height:1.4;margin:0 0 4px}
+.dfr{display:flex;align-items:center;gap:8px;border-top:1px solid #4a4a4a;padding:10px 0}.dfx{flex:1;min-width:0}
+.dfh b{color:#8aff3f;font-size:20px}.dfh small{color:#9a9a9a;font-size:13px;margin-left:8px}
+.dfm{font-size:16px;line-height:1.35;margin:2px 0 4px}.dfe{font-size:16px;line-height:1.35;color:#cfcfcf}.dfe span{display:block;color:#9a9a9a;font-size:15px}
+.dfres{display:flex;flex-direction:column;align-items:center;gap:4px}.dfres p{margin:0;font-size:16px}
 .ruh{font-size:19px;color:#ffd36b;margin:6px 0 2px}
 .hrow{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin-top:12px}
 .bslots{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;min-height:60px;margin:6px 0 22px}
@@ -257,7 +263,7 @@ function buildWords(){
     const key=mk(norm(x),x);if(!key)return;
     put({n:100000+i,en:c.en,ru:c.ru||'',note:c.note||'',lv:'Мои',tp:c.tp||'Мои слова',key,cust:1,ci:i},x);
   });
-  for(const k in S.ov){const w=BYKEY.get(k);if(!w)continue;const o=S.ov[k];if(o.ru)w.ru=o.ru;if(o.note!==undefined)w.note=o.note}
+  for(const k in S.ov){const w=BYKEY.get(k);if(!w)continue;const o=S.ov[k];if(o.ru){if(o.ru!==w.ru){delete w.h;delete w.s}w.ru=o.ru}if(o.note!==undefined)w.note=o.note}
   if(!S.favInit){for(const w of WORDS){if(w.star)ens(w.key).f=1}S.favInit=true;save()}
 }
 /* Card lookup: 1) exact match (case kept, extra spaces ignored); 2) case-insensitive, auto only if there is exactly one match; 3) several matches -> candidates for the user to choose */
@@ -290,6 +296,24 @@ const lists={
   hidden:()=>WORDS.filter(hidden)
 };
 const learnOrder=()=>lists.unlearned().sort((a,b)=>(a.cust?0:1)-(b.cust?0:1)||a.n-b.n);
+/* ---------- «В чём разница»: groups of similar words (window.DIFF in words.js: {t: note, w: [[en, meaning, example, translation], …]}) ----------
+   New similar words are easier to mix up when they are learned together, so a comparison is offered only when the words are already known or were confused */
+const DIFF=window.DIFF||[],DIFFBY=new Map();
+DIFF.forEach((g,i)=>g.w.forEach(r=>{if(!DIFFBY.has(r[0]))DIFFBY.set(r[0],[]);DIFFBY.get(r[0]).push(i)}));
+const diffOf=w=>DIFFBY.get(w.en)||[];
+const diffShared=(a,b)=>diffOf(a).filter(i=>diffOf(b).includes(i));
+const knownEn=s=>{const w=BYEXACT.get(normX(s));return !!w&&learned(w)};
+/* words for a new lesson in the usual order, but a word waits for another day if a similar one is in this lesson or was learned today */
+function pickNew(n){
+  const out=[],wait=[],used=new Set(),t0=sod();
+  for(const w of WORDS)if((E(w).l||0)>=t0)diffOf(w).forEach(i=>used.add(i));
+  for(const w of learnOrder()){
+    if(out.length>=n)break;
+    const g=diffOf(w);if(g.some(i=>used.has(i))){wait.push(w);continue}
+    g.forEach(i=>used.add(i));out.push(w);
+  }
+  return out.concat(wait.slice(0,n-out.length));
+}
 function markLearned(w,known){const e=ens(w.key);const now=Date.now();if(known){e.l=now-DAY;e.s=4;e.d=dueIn(7)}else{e.l=now;e.s=1;e.d=dueIn(1)}delete e.k;delete e.c;delete e.cs;if(!known)e.c=CONS;save()}
 function nodash(s){return String(s).replace(/\s+/g,' ').trim()}
 
@@ -399,7 +423,7 @@ function cardsHtml(){
   return topbar(`${p.i+1} / ${p.words.length}`)+`<div class="card">
     <div class="en">${esc(w.en)}</div>
     <button class="spk" data-act="say" data-t="${esc(w.en)}" aria-label="Произнести">${ICO.spk}</button>
-    <div class="ru">${esc(w.ru)}</div>
+    <div class="ru">${esc(w.ru)}</div>${hintHtml(w)}
     ${w.note?`<div class="note">${esc(w.note)}</div>`:''}
     <button class="small-btn" data-act="examples" data-k="${esc(w.key)}">Смотреть примеры</button>
   </div>
@@ -418,7 +442,7 @@ function pickType(mode,w){
 // a word that is being learned for the first time is never checked by typing: letter tiles instead
 const LEARN_TYPE={write:'build',listenwrite:'listenbuild'};
 function startQuiz(kind,words,mode,extra){
-  Q={t0:Date.now(),kind,mode,items:[],done:0,total:words.length,first:0,miss:0,locked:false,extra:extra||{},cur:null,rate:null,grades:{}};
+  Q={t0:Date.now(),kind,mode,items:[],done:0,total:words.length,first:0,miss:0,locked:false,extra:extra||{},cur:null,rate:null,grades:{},words,conf:[]};
   Q.items=words.map(w=>({w,steps:kind==='learn'?['ru','build']:[pickType(mode,w)],si:0,miss:false,counted:false}));
   if(kind==='learn')Q.items=shuffle(Q.items);
   if(Q.extra.prep)Q.extra.prep(Q);
@@ -453,9 +477,13 @@ function nearKeys(words,extra){
    Sentences and words/phrases are never mixed: a lowercase answer among capitalised sentences (or the reverse) gives itself away.
    A card with the same meaning is never offered (it would be a second correct answer, e.g. hi / hello for «привет»).
    At least one option is a recently learned word, so the answer can't be found by elimination. */
+const CONFUSE=new Map();
+for(const g of window.CONFUSE||[])for(const a of g){if(!CONFUSE.has(a))CONFUSE.set(a,new Set());g.forEach(b=>CONFUSE.get(a).add(b))}
 function distractors(w,field,correct){
   const myM=new Set(meanN(w)),me=tokStems(w),kd=kindOf(w),near=(Q&&Q.near)||new Set();
-  const sameMeaning=x=>meanN(x).some(m=>myM.has(m));
+  const en=x=>x.en.toLowerCase(),has=(a,b)=>(a.s||[]).some(y=>y.toLowerCase()===en(b)),bad=CONFUSE.get(en(w));
+  // same translation, a listed synonym, or a pair whose translations are too close to choose between
+  const sameMeaning=x=>meanN(x).some(m=>myM.has(m))||has(w,x)||has(x,w)||!!(bad&&bad.has(en(x)));
   const sent=isSent(w),sameForm=x=>isSent(x)===sent;
   const sc=[];
   for(const x of WORDS){
@@ -502,8 +530,24 @@ function enForms(s){
   for(const t of enNorm(s).split(' ')){const alts=expTok(t),n=[];for(const o of out)for(const a of alts)n.push(o?o+' '+a:a);out=n.slice(0,64)}
   return out;
 }
+/* An extra «to» / article before the right word: «to go» for «идти» and «a table» for «стол» are right, «to table» and «a go» are not.
+   w.to = the word can be a verb; w.ar = a noun: 2 takes a/an/the, 1 only «the» (water, scissors). User's own cards have no marks: anything is accepted */
+function extraWord(w,g){
+  const m=/^(to|a|an|the) (.+)$/.exec(g);
+  return m&&!isSent(w)&&!/^(to|a|an|the) /.test(enNorm(w.en))&&enAnswers(w).has(m[2])?m[1]:'';
+}
+const artOf=s=>/^(hour|honest)/i.test(s)||/^[aeiou]/i.test(s)&&!/^(uni(?!n)|us[abe]|util|eu|one\b)/i.test(s)?'an':'a';
+function extraErr(w,x){
+  if(w.cust)return '';
+  if(x==='to')return w.to?'':'«to» ставится только перед глаголом';
+  if(!w.ar)return 'артикль здесь не нужен, это не существительное';
+  if(x==='the')return '';
+  if(w.ar===1)return `«${x}» с этим словом не ставится`;
+  return x===artOf(w.en)?'':`здесь нужно «${artOf(w.en)}», а не «${x}»`;
+}
 function enMatch(w,given){
-  if(enAnswers(w).has(enNorm(given)))return true;
+  const g=enNorm(given);if(enAnswers(w).has(g))return true;
+  const x=extraWord(w,g);if(x)return !extraErr(w,x);
   const want=new Set();for(const a of enAnswers(w))for(const f of enForms(a))want.add(f);
   return enForms(given).some(f=>want.has(f));
 }
@@ -512,10 +556,24 @@ function enMatch(w,given){
 // «он, она, оно» are separate variants, but «Минуточку, пожалуйста.» or «такой же, как» are one meaning
 const askSplit=(w,m)=>{const p=m.split(',');return !isSent(w)&&!w.en.includes(',')&&p.every(x=>!/\s/.test(x.trim()))?p:[m]};
 const askM=w=>meanings(w).flatMap(m=>askSplit(w,m)).map(m=>norm(m.replace(/ё/gi,'е').replace(/[.?!…]/g,' '))).filter(Boolean);
+/* w.s = words and phrases that mean the same (диван: couch / sofa): they are accepted when typed and never offered next to w.
+   In whole sentences can / could (and may, but only with I / we) at the beginning are interchangeable too */
+const modalN=s=>enNorm(s).replace(/^(?:(?:can|could) (?=(?:you|we|i) )|may (?=(?:we|i) ))/,'can ');
 function synonymOf(w,given){
+  const t=(w.s||[]).find(x=>enMatch({en:x,to:w.to,ar:w.ar},given));if(t)return{en:t};
+  if(isSent(w)&&modalN(w.en)===modalN(given))return{en:given.trim()};
   if(w.h)return null;
   const need=askM(w);if(!need.length)return null;
-  return WORDS.find(x=>{if(x.key===w.key||x.h)return false;const has=new Set(askM(x));return need.every(m=>has.has(m))&&enMatch(x,given)})||null;
+  return WORDS.find(x=>{if(x.key===w.key||x.h&&!x.s)return false;const has=new Set(askM(x));return need.every(m=>has.has(m))&&enMatch(x,given)})||null;
+}
+/* after a mistake: what the given answer really means, so that the difference is clear (our — наш · наша машина) */
+function meantHtml(w){
+  const g=Q&&Q.given,ru=Q.cur&&(Q.cur.type==='ru'||Q.cur.type==='listen');if(!g)return '';
+  const n=enNorm(g),ex=ru?'':extraWord(w,n);if(ex)return `<div class="syn">Слово верное, но ${extraErr(w,ex)}.</div>`;
+  const x=ru?WORDS.find(x=>x.key!==w.key&&meanings(x).includes(g)):WORDS.find(x=>x.key!==w.key&&enNorm(x.en)===n);
+  if(!x)return '';
+  const df=diffShared(w,x),only=[w.en,x.en];df.forEach(i=>Q.conf.push({i,only}));
+  return `<div class="syn">Ваш ответ: ${ru?`«${esc(g)}» — это <b>${esc(x.en)}</b>`:`<b>${esc(x.en)}</b> — ${esc(nodash(x.ru))}${x.h?` (${esc(x.h)})`:''}`}</div>${df.length?`<button class="small-btn dfb" data-act="diff" data-g="${df.join(',')}" data-o="${esc(only.join('|'))}">В чём разница: ${esc(only.join(' / '))}</button>`:''}`;
 }
 function quizHtml(){
   if(!Q)return topbar('')+'<div class="empty-note">Нет активной сессии</div>';
@@ -554,7 +612,8 @@ function quizHtml(){
   return topbar(Q.kind==='learn'?'Изучение слов':(Q.kind==='pack'?Q.extra.title:(CATN[(Q.extra||{}).c]||'Повторение')))+`<div class="qbar"><i style="width:${prog}%"></i></div><div class="qwrap">${body}</div><div class="qbottom" id="qbottom"></div>`;
 }
 // Russian question; w.h = a short Russian example for words whose translation alone fits two answers (наш: our / ours)
-const ruBig=w=>`<div class="big ru">${esc(nodash(w.ru))}</div>${w.h?`<div class="ruh">${esc(w.h)}</div>`:''}`;
+const hintHtml=w=>w.h?`<div class="ruh">${esc(w.h)}</div>`:'';
+const ruBig=w=>`<div class="big ru">${esc(nodash(w.ru))}</div>${hintHtml(w)}`;
 // RU→EN tasks show no speaker (the sound gives the answer away), so listening is offered as a hint
 const SAYHINT=`<button class="small-btn" data-act="sayhint">Подсказка: послушать</button>`;
 function buildSetup(w,type){
@@ -665,6 +724,7 @@ function pickSkill(w){
 const skLevel=c=>c.s<=1?1:c.s<=3?2:c.s<=5?3:c.s<=7?4:5;
 const inDays=d=>{const n=Math.round((sod(d)-sod())/DAY);return n<=0?'сегодня':n===1?'завтра':'через '+n+' '+plural(n,'день','дня','дней')};
 function answered(ok,given){
+  Q.given=given;
   const it=Q.items.shift();
   const kd=it.kind||Q.kind;
   const type=it.steps[it.si];
@@ -695,7 +755,7 @@ function feedbackHtml(w,ok){
   // in "listen and build/write" the translation was never shown, so after a right answer it is shown to check yourself
   if(ok&&(t==='listenbuild'||t==='listenwrite'))return `<div class="ans">Верно!</div><div class="tr">${esc(nodash(w.ru))}</div>`;
   if(ok&&t!=='ru'&&t!=='listen')return `<div class="ans">Верно!</div>`;
-  return `${t==='ru'?'':`<div class="ans">${ok?'Верно!':'Правильный ответ:'} <b>${esc(w.en)}</b></div>`}<div class="tr">${esc(nodash(w.ru))}</div>${nt}`;
+  return `${t==='ru'?'':`<div class="ans">${ok?'Верно!':'Правильный ответ:'} <b>${esc(w.en)}</b></div>`}<div class="tr">${esc(nodash(w.ru))}</div>${ok?'':meantHtml(w)}${nt}`;
 }
 function rateHtml(w){
   const r=Q.rate,sk=SK_OF[r.type];
@@ -741,6 +801,7 @@ function resultHtml(){
   return topbar('',soundBtn())+`<div class="center"><div class="stack">
     <h2>${learn?'Отлично!':'Готово!'}</h2>
     <p>${learn?`Вы выучили <b class="green-t">${wordsRu(q.total)}</b>.<br>`:''}С первого раза верно: <b class="green-t">${q.first} из ${q.total}</b> (${pct}%)${q.miss?`<br>Ошибок: ${q.miss}`:''}${(g=>g[2]||g[3]?`<br><span style="font-size:16px;color:#cfcfcf">Легко: ${g[3]||0} · с трудом: ${g[2]||0}</span>`:'')(q.grades)}${learn?'<br><span style="font-size:15px;color:#a9a9a9">Теперь закрепление: 3 дня подряд, начиная с завтра.</span>':''}</p>
+    ${diffResult(q)}
     ${learn?`<button class="btn light" data-act="learnPickR">Учить дальше</button>`:`<button class="btn light" data-act="again">Ещё раз</button>`}
     <button class="btn ghost" data-act="home">На главную</button>
   </div></div>`;
@@ -840,8 +901,9 @@ function openWord(k){
   const w=BYKEY.get(k);if(!w)return;
   const e=E(w);const L=learned(w);
   sheet(`<div class="sh-h"><div class="big">${esc(w.en)}</div><button class="ic" data-act="say" data-t="${esc(w.en)}">${ICO.spk}</button></div>
-  <div class="sh-ru">${esc(nodash(w.ru))}</div>
+  <div class="sh-ru">${esc(nodash(w.ru))}</div>${w.h?`<div class="ruh" style="font-size:17px;margin:-4px 0 10px">${esc(w.h)}</div>`:''}
   ${w.note?`<div class="note">${esc(w.note)}</div>`:''}
+  ${diffOf(w).length?`<button class="small-btn dfb" style="margin:0 0 12px" data-act="diff" data-g="${diffOf(w).join(',')}" data-k="${esc(k)}">В чём разница: ${esc([...new Set(diffOf(w).flatMap(i=>DIFF[i].w.map(r=>r[0])))].join(' / '))}</button>`:''}
   <div class="meta">${esc(w.lv)} · ${esc(w.tp)}${L?' · выучено':''}${L&&e.d?' · повтор: '+(e.d<=Date.now()?'сегодня':fmtDate(e.d)):''}${L&&e.c?` · закрепление: ${CONS-e.c} из ${CONS}`:''}${e.w?' · есть ошибки':''}${isHard(w)?' · трудное слово':''}</div>
   ${L?`<div class="skl">${Object.keys(SK).map(o=>{const c=(e.k||{})[o],ck=!c&&(e.cs||[]).includes(o),n=c?skLevel(c):ck?1:0;return `<div><span>${SK[o]}</span><i aria-label="${n} из 5">${'●'.repeat(n)}<u>${'●'.repeat(5-n)}</u></i><small>${c?(c.c?`закрепление ${CONS-c.c} из ${CONS}`:inDays(c.d)):ck?'проверено':'не проверялось'}</small></div>`}).join('')}</div>`:''}
   <div class="srow">${L?`<button class="btn ghost" data-act="unlearn" data-k="${esc(k)}">Сбросить прогресс</button>`:`<button class="btn light" data-act="learnone" data-k="${esc(k)}">Учить сейчас</button><button class="btn ghost" data-act="known" data-k="${esc(k)}">Уже знаю</button>`}</div>
@@ -1179,6 +1241,24 @@ function hl(text,w){
   }
   return esc(text);
 }
+// only = words shown besides the learned ones (null: the whole group); k = the word sheet to return to
+function openDiff(ids,only,k){
+  const html=ids.map(i=>{
+    const g=DIFF[i],rows=only?g.w.filter(r=>only.includes(r[0])||knownEn(r[0])):g.w;
+    return `<p class="dft">${esc(g.t)}</p>`+rows.map(r=>`<div class="dfr"><div class="dfx"><div class="dfh"><b>${esc(r[0])}</b>${knownEn(r[0])||only?'':'<small>ещё не изучали</small>'}</div><div class="dfm">${esc(r[1])}</div><div class="dfe">${esc(r[2])}<span>${esc(r[3])}</span></div></div><button class="ic sm" data-act="say" data-t="${esc(r[2])}" aria-label="Произнести">${ICO.spk}</button></div>`).join('')
+      +(rows.length<g.w.length?`<button class="small-btn" data-act="diff" data-g="${i}">Показать всю группу</button>`:'');
+  }).join('');
+  sheet(`<h3>В чём разница</h3>${html}<div class="srow" style="margin-top:14px">${k?`<button class="btn light" data-act="wback" data-k="${esc(k)}">Назад</button>`:'<button class="btn light" data-act="closesheet">Закрыть</button>'}</div>`);
+  $('#sheet').scrollTop=0;
+}
+// after a lesson or a review: groups that were confused, then groups where a new word joined the ones already known
+function diffResult(q){
+  const out=[],add=(i,only)=>{if(out.length<4&&!out.some(x=>x.i===i))out.push({i,only})};
+  (q.conf||[]).forEach(c=>add(c.i,c.only));
+  for(const w of q.words||[])if((E(w).l||0)>=q.t0)for(const i of diffOf(w))if(DIFF[i].w.filter(r=>knownEn(r[0])).length>1)add(i,[w.en]);
+  if(!out.length)return '';
+  return `<div class="dfres"><p>Похожие слова: сравните, чтобы не путать</p>${out.map(x=>`<button class="small-btn" data-act="diff" data-g="${x.i}" data-o="${esc(x.only.join('|'))}">${esc(DIFF[x.i].w.filter(r=>x.only.includes(r[0])||knownEn(r[0])).map(r=>r[0]).join(' / '))}</button>`).join('')}</div>`;
+}
 function openExamples(k){
   const w=BYKEY.get(k);if(!w)return;
   const ex=exampleList(w);
@@ -1316,7 +1396,7 @@ function statsHtml(){
 
 /* ---------- settings ---------- */
 const GPT_PROMPT='Составь список слов и фраз для изучения английского. Формат: CSV, разделитель — точка с запятой, три колонки: en;ru;note. В колонке note короткий пример или заметка (можно оставить пустой). Без заголовка и без нумерации, каждая запись с новой строки, кодировка UTF-8. Выдай результат одним блоком кода.\n\nПример:\nI need to check the address.;Мне нужно проверить адрес.;Need to + глагол — необходимость\nbring;приносить · привозить;';
-const APP_VER='33 · 19.12.2026';
+const APP_VER='36 · 19.12.2026';
 function settingsHtml(){
   const total=WORDS.length,L=lists.learned().length;
   return topbar('Настройки','<span class="ic"></span>')+`<div class="sec">
@@ -1439,6 +1519,8 @@ const A={
   },
   packsave(){savePack()},
   examples(t){openExamples(t.dataset.k)},
+  diff(t){openDiff(t.dataset.g.split(',').map(Number),t.dataset.o?t.dataset.o.split('|'):null,t.dataset.k||'')},
+  wback(t){openWord(t.dataset.k)},
   extr(t){const el=$('#extr'+t.dataset.i);if(el)el.classList.toggle('on')},
   exsheet(){exSheet()},
   exsave(){exSave()},
@@ -1452,7 +1534,7 @@ const A={
   list(){go('list',{tab:'all',letter:'A',q:''})},
   learnedList(){go('list',{tab:'learned',letter:'A',q:''})},
   goimport(){IMP={mode:'new',text:'',res:null};go('import')},
-  learn(t){const n=+t.dataset.n;startLearn(learnOrder().slice(0,n))},
+  learn(t){const n=+t.dataset.n;startLearn(pickNew(n))},
   selectMode(){go('list',{tab:'all',letter:(S.custom.length?'*':'A'),q:'',select:true,sel:new Set()})},
   startsel(){const p=view.params;const ws=[...p.sel].map(k=>BYKEY.get(k)).filter(Boolean);view.params.select=false;startLearn(ws)},
   cnext(){view.params.i++;render()},
@@ -1637,7 +1719,7 @@ if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().cat
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
-window.__app={startQuiz,get S(){return S},get WORDS(){return WORDS},A,go,get view(){return view},get Q(){return Q},parseImport,home,statsReport,exampleList,hl,restoreBackup,checkPack,packFinal,resolveCard,runImportCheck,get IMP(){return IMP},getPack,get PKD(){return PKD}};
+window.__app={startQuiz,distractors,synonymOf,enMatch,pickNew,get S(){return S},get WORDS(){return WORDS},A,go,get view(){return view},get Q(){return Q},parseImport,home,statsReport,exampleList,hl,restoreBackup,checkPack,packFinal,resolveCard,runImportCheck,get IMP(){return IMP},getPack,get PKD(){return PKD}};
 })();
 </script>
 </body>
