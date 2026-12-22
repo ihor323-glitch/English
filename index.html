@@ -818,6 +818,7 @@ function reviewHtml(){
     <h2>Повторение слов</h2>
     <p>Регулярные повторения — ключ к хорошему запоминанию. Выберите режим для повторения и укрепите свои знания.</p>
     ${cats.map(([c,t])=>{const n=lists[c]().length,left=c==='plan'&&n?lists.due().length:0;return `<button class="btn light rel" data-act="revcat" data-c="${c}" ${n?'':'disabled'}>${t}${c==='plan'&&left<n?`<small class="pls">${left?`осталось ${left}`:'всё повторено, можно ещё раз'}</small>`:''}${n?`<span class="cnt">${n}</span>`:''}</button>`}).join('')}
+    <button class="btn ghost" data-act="voice" ${lists.learned().length?'':'disabled'}>Повторять голосом с GPT</button>
   </div></div>`;
 }
 const CATN={plan:'Повторение запланированных слов',today:'Повторение выученных сегодня',wrong:'Исправление ошибок',hard:'Трудные слова',fav:'Повторение избранных слов',hidden:'Повторение скрытых слов',learned:'Повторение всех слов'};
@@ -1387,6 +1388,58 @@ function statsReport(){
   if(hid.length){out.push('');out.push('=== Я СКРЫЛ ИЗ ОБУЧЕНИЯ (считаю, что знаю или не нужны) ===');out.push(hid.join(', '))}
   return out.join('\n');
 }
+/* ---------- words for a voice assistant (GPT, Claude): what is being repeated now, in the order of priority ---------- */
+const VO_G=[['Ошибки и трудные','спрашивай первыми и ещё раз ближе к концу'],['Закрепляю','спроси каждое, при ошибке вернись к нему через 3–4 слова'],['По плану на сегодня','спроси каждое по одному разу'],['Уже знаю','быстрая проверка, если останется время']];
+function voiceGroups(){
+  const t0=Date.now()-7*DAY,bad=new Map(),used=new Set();
+  for(const x of S.log||[])if(!x.ok&&x.t>=t0&&ANS_TYPES.includes(x.y))bad.set(x.k,(bad.get(x.k)||0)+1);
+  const take=a=>a.filter(w=>!used.has(w.key)&&used.add(w.key)),L=lists.learned().sort(cmpRev),n=w=>bad.get(w.key)||0;
+  return [take(L.filter(w=>E(w).w||isHard(w)||n(w)).sort((a,b)=>n(b)-n(a))),
+    take(L.filter(w=>E(w).c||Object.values(E(w).k||{}).some(x=>x.c))),
+    take(lists.plan().sort(cmpRev)),take(L)];
+}
+const VO_N=[30,60];
+// how many words go to the text: 0 in the settings = all
+function voiceLimit(n){const r=S.set.voN==null?30:S.set.voN;return r&&r<n?r:n}
+function voiceReport(){
+  const G=voiceGroups(),mix=new Map();let left=voiceLimit(G.reduce((a,g)=>a+g.length,0));
+  // only real words given instead of the asked one: misspellings say nothing to a voice assistant
+  for(const x of S.log||[])if(!x.ok&&x.g){const w=BYKEY.get(x.k),v=(BYLOWER.get(normX(x.g).toLowerCase())||[])[0];if(w&&v&&v.key!==w.key&&!synonymOf(w,v.en)){if(!mix.has(x.k))mix.set(x.k,new Set());mix.get(x.k).add(v.en)}}
+  const line=w=>{const e=E(w),i=[];
+    if(w.h)i.push('уточнение: '+w.h);
+    if(w.s&&w.s.length)i.push('подойдёт и: '+w.s.join(', '));
+    if(mix.has(w.key))i.push('путал с: '+[...mix.get(w.key)].slice(-3).join(', '));
+    if(e.k&&e.k.au&&e.k.au.c)i.push('плохо узнаю на слух');
+    return `- ${nodash(w.ru)} = ${w.en}${i.length?` (${i.join('; ')})`:''}`};
+  const out=['Помоги мне закрепить английские слова голосом. Я могу быть за рулём: только слушаю и говорю, на экран не смотрю и ничего не нажимаю.','',
+    'Как спрашивать:',
+    '1. Иди по списку сверху вниз: сначала приоритет 1, потом 2, 3 и 4. Номера и названия приоритетов вслух не называй.',
+    '2. Называй одно слово по-русски вместе с уточнением, если оно есть. Английский ответ заранее не произноси. Жди, пока я отвечу, и не торопи.',
+    '3. Верно: скажи «верно», повтори слово и дай один короткий пример. Неверно: назови правильное слово, дай пример и вернись к нему через 3–4 слова.',
+    '4. Если я назвал другое подходящее слово, засчитай, но скажи, какое было загадано.',
+    '5. Если я перепутал похожие слова, объясни разницу одним предложением.',
+    '6. Слова с пометкой «плохо узнаю на слух» спрашивай наоборот: скажи по-английски, а я переведу.',
+    '7. Не добавляй слова не из списка и не спрашивай похожие слова подряд.','',
+    'Произношение:',
+    '- Слушай, как я произношу. Поправляй, если слово трудно понять или оно звучит как другое: скажи, какой звук не так, произнеси слово медленно и попроси повторить один раз.',
+    '- К лёгкому акценту не придирайся. Если не расслышал, не угадывай, а попроси повторить.','',
+    'Говори коротко. Команды: «стоп» — остановись, «дальше» — следующее слово, «повтори» — скажи ещё раз, «итог» — закончи.',
+    'В конце назови слова, в которых я ошибся, и отдельно слова, которые я плохо произносил.'];
+  G.forEach((g,i)=>{const a=g.slice(0,left);left-=a.length;if(a.length)out.push('',`=== ПРИОРИТЕТ ${i+1}. ${VO_G[i][0]} (${VO_G[i][1]}) ===`,...a.map(line))});
+  return out.join('\n');
+}
+function voiceSheet(){
+  const G=voiceGroups(),n=G.reduce((a,g)=>a+g.length,0),lim=voiceLimit(n);let left=lim;
+  if(!n){toast('Сначала выучите несколько слов');return}
+  const opts=VO_N.filter(k=>k<n).concat(n);
+  sheet(`<h3>Повторять голосом с GPT</h3>
+  <p style="color:#cfcfcf;font-size:16px;line-height:1.5;margin:0 0 12px">Нажмите «Скопировать», вставьте текст в чат GPT или Claude и включите голос в этом же чате. За рулём сделайте это до выезда.</p>
+  ${opts.length>1?`<p style="font-size:16px;margin:0 0 8px">Сколько слов</p><div class="seg">${opts.map(k=>`<button class="${k===lim?'on':''}" data-act="voicen" data-n="${k===n?0:k}">${k===n?`Все (${n})`:k}</button>`).join('')}</div>`:''}
+  <div class="skl">${G.map((g,i)=>{const a=Math.min(g.length,left);left-=a;return g.length?`<div><span style="flex:1">${i+1}. ${VO_G[i][0]}</span><small style="flex:none">${a<g.length?`${a} из ${g.length}`:a}</small></div>`:''}).join('')}</div>
+  <div class="srow"><button class="btn green" style="max-width:none;font-size:18px" data-act="voicecopy">Скопировать</button></div>
+  <p style="color:#a9a9a9;font-size:14px;line-height:1.45;margin:0 0 12px">Расписание повторений от этого не меняется: приложение не слышит ваши ответы.</p>
+  <div class="srow"><button class="btn ghost" data-act="closesheet">Закрыть</button></div>`);
+}
 function statsHtml(){
   const D=statsData();
   const card=(n,l)=>`<div class="stc"><b>${n}</b><span>${l}</span></div>`;
@@ -1395,6 +1448,7 @@ function statsHtml(){
   <div class="stg">${card(D.sess.length,'занятий')}${card(D.log.length,'ответов')}${card(pc(D.ok,D.log.length),'верно')}${card(D.days.size,'дней')}${card(D.streak,'подряд')}${card(lists.learned().length,'выучено')}</div>
   <div class="srow" style="margin:14px 0 6px"><button class="btn green" style="max-width:none;font-size:18px" data-act="statcopy">Скопировать для GPT</button></div>
   <div class="srow"><button class="btn light" style="max-width:none;font-size:18px" data-act="statdl">Скачать файл .txt</button></div>
+  <div class="srow"><button class="btn light" style="max-width:none;font-size:18px" data-act="voice">Повторять голосом с GPT</button></div>
   <p style="color:#a9a9a9;font-size:14px;line-height:1.5;margin:10px 2px 18px">Нажмите «Скопировать для GPT» и вставьте текст в чат GPT: в начале уже написано, что именно нужно сделать с этой статистикой.</p>
   <h3>Память по навыкам</h3>
   <div class="card2" style="padding:12px 16px"><div class="skl" style="margin:0"><div><span>Новые слова</span><small style="text-align:right">закрепляются: ${newCons().length}</small></div>${Object.keys(SK).map(o=>{const d=skStat(o);return `<div><span>${SK[o]}</span><small style="text-align:right">${d.n?`закрепляются: ${d.weak.length} из ${d.n}`:'ещё не проверялось'}</small></div>`}).join('')}</div></div>
@@ -1405,7 +1459,7 @@ function statsHtml(){
 
 /* ---------- settings ---------- */
 const GPT_PROMPT='Составь список слов и фраз для изучения английского. Формат: CSV, разделитель — точка с запятой, три колонки: en;ru;note. В колонке note короткий пример или заметка (можно оставить пустой). Без заголовка и без нумерации, каждая запись с новой строки, кодировка UTF-8. Выдай результат одним блоком кода.\n\nПример:\nI need to check the address.;Мне нужно проверить адрес.;Need to + глагол — необходимость\nbring;приносить · привозить;';
-const APP_VER='37 · 20.12.2026';
+const APP_VER='38 · 22.12.2026';
 function settingsHtml(){
   const total=WORDS.length,L=lists.learned().length;
   return topbar('Настройки','<span class="ic"></span>')+`<div class="sec">
@@ -1535,6 +1589,9 @@ const A={
   exsave(){exSave()},
   excopy(){exCopy()},
   statcopy(){copyText(statsReport())},
+  voice(){voiceSheet()},
+  voicen(t){S.set.voN=+t.dataset.n;save();voiceSheet()},
+  voicecopy(){copyText(voiceReport())},
   statdl(){const d=new Date();download(`english-stats-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.txt`,statsReport())},
   add(){closeSheet();editSheet()},
   learnPick(){go('learnPick')},
@@ -1733,7 +1790,7 @@ if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().cat
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
-window.__app={startQuiz,distractors,synonymOf,enMatch,pickNew,get S(){return S},get WORDS(){return WORDS},A,go,get view(){return view},get Q(){return Q},parseImport,home,statsReport,exampleList,hl,restoreBackup,checkPack,packFinal,resolveCard,runImportCheck,get IMP(){return IMP},getPack,get PKD(){return PKD}};
+window.__app={startQuiz,distractors,synonymOf,enMatch,pickNew,get S(){return S},get WORDS(){return WORDS},A,go,get view(){return view},get Q(){return Q},parseImport,home,statsReport,voiceReport,exampleList,hl,restoreBackup,checkPack,packFinal,resolveCard,runImportCheck,get IMP(){return IMP},getPack,get PKD(){return PKD}};
 })();
 </script>
 </body>
