@@ -55,6 +55,7 @@ button:disabled{cursor:default}
 .link.small{font-size:17px;color:var(--mut);font-weight:500}
 .cnt{position:absolute;right:10px;top:50%;transform:translateY(-50%);min-width:44px;height:44px;border-radius:22px;background:var(--green);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;padding:0 8px}
 .btn.light.rel{position:relative}
+.pls{display:block;font-size:14px;font-weight:400;opacity:.75;margin-top:2px}
 .stack{width:100%;max-width:440px;margin:0 auto}
 .green-t{color:#46d800}
 /* list */
@@ -289,6 +290,8 @@ const lists={
   unlearned:()=>WORDS.filter(w=>!learned(w)&&!hidden(w)),
   learned:()=>WORDS.filter(w=>learned(w)&&!hidden(w)),
   due:()=>{const t=Date.now();return WORDS.filter(w=>learned(w)&&!hidden(w)&&(E(w).d||0)<=t)},
+  // the plan for today: what is still due and what has already been repeated today
+  plan:()=>{const t=Date.now(),t0=sod();return WORDS.filter(w=>learned(w)&&!hidden(w)&&((E(w).d||0)<=t||E(w).p>=t0))},
   today:()=>{const t=sod();return WORDS.filter(w=>learned(w)&&!hidden(w)&&E(w).l>=t)},
   wrong:()=>WORDS.filter(w=>E(w).w&&!hidden(w)),
   hard:()=>WORDS.filter(w=>isHard(w)&&!hidden(w)),
@@ -382,7 +385,7 @@ function homeHtml(){
   const now=Date.now(),buckets={};let dueNow=0;
   for(const w of lists.learned()){const d=E(w).d||0;if(d<=now)dueNow++;else{const k=sod(d);buckets[k]=(buckets[k]||0)+1}}
   const keys=Object.keys(buckets).map(Number).sort((a,b)=>a-b).slice(0,14);
-  const items=[{lb:'Сегодня',n:dueNow}].concat(keys.map(k=>({lb:fmtDate(k),n:buckets[k]})));
+  const items=[{lb:'Сегодня',n:dueNow||(lists.plan().length?'✓':0)}].concat(keys.map(k=>({lb:fmtDate(k),n:buckets[k]})));
   const tl=items.map(it=>`<div class="tli ${it.n?'':'empty'}"><div class="n">${it.n||''}</div><div class="dr"><div class="dot"></div></div><div class="lb">${esc(it.lb)}</div></div>`).join('');
   return `<div class="top"><button class="ic" data-act="settings" aria-label="Настройки">${ICO.gear}</button><span class="sp"></span><button class="ic" data-act="add" aria-label="Добавить слово">${ICO.plus}</button></div>
   <div class="center">
@@ -678,6 +681,7 @@ const SK_TYPES={tr:['ru','en'],au:['listen'],sp:['build','listenbuild','write']}
 /* score g: 0 = wrong answer, 1 = right with a hint, 2 = with effort, 3 = easily */
 function applyReview(w,g,type){
   const e=ens(w.key),now=Date.now(),today=sod(),seen=Math.max(e.r||0,e.l||0);e.r=now;
+  if(learned(w)&&(e.d||0)<=now)e.p=now; // was planned for today: stays in the planned list until midnight
   if(g===0)e.w=1;else if(g>1)e.w=0;
   if(learned(w)){
     const sk=SK_OF[type],also=g===3?SK_ALSO[type]:'';
@@ -802,29 +806,33 @@ function resultHtml(){
     <h2>${learn?'Отлично!':'Готово!'}</h2>
     <p>${learn?`Вы выучили <b class="green-t">${wordsRu(q.total)}</b>.<br>`:''}С первого раза верно: <b class="green-t">${q.first} из ${q.total}</b> (${pct}%)${q.miss?`<br>Ошибок: ${q.miss}`:''}${(g=>g[2]||g[3]?`<br><span style="font-size:16px;color:#cfcfcf">Легко: ${g[3]||0} · с трудом: ${g[2]||0}</span>`:'')(q.grades)}${learn?'<br><span style="font-size:15px;color:#a9a9a9">Теперь закрепление: 3 дня подряд, начиная с завтра.</span>':''}</p>
     ${diffResult(q)}
-    ${learn?`<button class="btn light" data-act="learnPickR">Учить дальше</button>`:`<button class="btn light" data-act="again">Ещё раз</button>`}
+    ${learn?`<button class="btn light" data-act="learnPickR">Учить дальше</button>`:`${(d=>d?`<button class="btn light" data-act="revrest">Повторить оставшиеся (${d})</button>`:'')(q.extra.c==='plan'?lists.due().length:0)}<button class="btn light" data-act="again">Ещё раз</button>`}
     <button class="btn ghost" data-act="home">На главную</button>
   </div></div>`;
 }
 
 /* ---------- review ---------- */
 function reviewHtml(){
-  const cats=[['due','Запланированные'],['today','Выученные сегодня'],['wrong','Исправление ошибок'],['hard','Трудные слова'],['fav','Избранные слова'],['hidden','Скрытые слова'],['learned','Все выученные']];
+  const cats=[['plan','Запланированные'],['today','Выученные сегодня'],['wrong','Исправление ошибок'],['hard','Трудные слова'],['fav','Избранные слова'],['hidden','Скрытые слова'],['learned','Все выученные']];
   return topbar('')+`<div class="center"><div class="stack">
     <h2>Повторение слов</h2>
     <p>Регулярные повторения — ключ к хорошему запоминанию. Выберите режим для повторения и укрепите свои знания.</p>
-    ${cats.map(([c,t])=>{const n=lists[c]().length;return `<button class="btn light rel" data-act="revcat" data-c="${c}" ${n?'':'disabled'}>${t}${n?`<span class="cnt">${n}</span>`:''}</button>`}).join('')}
+    ${cats.map(([c,t])=>{const n=lists[c]().length,left=c==='plan'&&n?lists.due().length:0;return `<button class="btn light rel" data-act="revcat" data-c="${c}" ${n?'':'disabled'}>${t}${c==='plan'&&left<n?`<small class="pls">${left?`осталось ${left}`:'всё повторено, можно ещё раз'}</small>`:''}${n?`<span class="cnt">${n}</span>`:''}</button>`}).join('')}
   </div></div>`;
 }
-const CATN={due:'Повторение запланированных слов',today:'Повторение выученных сегодня',wrong:'Исправление ошибок',hard:'Трудные слова',fav:'Повторение избранных слов',hidden:'Повторение скрытых слов',learned:'Повторение всех слов'};
+const CATN={plan:'Повторение запланированных слов',today:'Повторение выученных сегодня',wrong:'Исправление ошибок',hard:'Трудные слова',fav:'Повторение избранных слов',hidden:'Повторение скрытых слов',learned:'Повторение всех слов'};
 function modesHtml(){
   const m=[['mixed','Смешанный режим'],['ru','Выбрать перевод (RU)'],['en','Выбрать перевод (EN)'],['listen','Слушать и выбирать'],['build','Составить слово из букв'],['listenbuild','Слушать и составлять слово'],['write','Написать перевод (сложнее)'],['listenwrite','Слушать и писать (сложнее)']];
   return topbar(view.params.c==='pack'?((getPack(view.params.pid)||{}).name||'Подборка'):(CATN[view.params.c]||''))+`<div class="center"><div class="stack">
     ${view.params.c==='pack'?'':(()=>{
-      const n=lists[view.params.c]().length;if(n<=20)return '';
+      const P=view.params,n=revPool(P.c,P.all).length;let pl='';
+      if(P.c==='plan'){const a=lists.plan().length,d=lists.due().length;
+        if(d&&d<a)pl=`<p style="font-size:16px;margin:0 0 8px">Запланированные на сегодня</p><div class="seg"><button class="${P.all?'':'on'}" data-act="planall" data-n="0">Оставшиеся (${d})</button><button class="${P.all?'on':''}" data-act="planall" data-n="1">Все (${a})</button></div>`;
+        else if(!d)pl='<p style="font-size:16px">Сегодня вы уже повторили все эти слова. Можно ещё раз: ответ «Легко» не изменит расписание.</p>'}
+      if(n<=20)return pl;
       const rn=revLimit(n);
       const opts=[[20,'20'],[50,'50'],[0,'Все ('+n+')']].filter(([k])=>!k||k<n);
-      return `<p style="font-size:16px;margin:0 0 8px">Сколько слов повторить</p><div class="seg">${opts.map(([k,t])=>`<button class="${rn===k?'on':''}" data-act="revn" data-n="${k}">${t}</button>`).join('')}</div>
+      return pl+`<p style="font-size:16px;margin:0 0 8px">Сколько слов повторить</p><div class="seg">${opts.map(([k,t])=>`<button class="${rn===k?'on':''}" data-act="revn" data-n="${k}">${t}</button>`).join('')}</div>
       <p style="font-size:14px;color:#a9a9a9;margin:0 0 18px">Сначала идут слова на закреплении, затем те, которые вы дольше всего не повторяли. В следующий раз продолжите со следующих.</p>`})()}
     <h2>Выберите режим</h2>
     <p>Используйте различные режимы обучения для эффективного освоения английского</p>
@@ -832,8 +840,9 @@ function modesHtml(){
     <p style="font-size:14px;color:#a9a9a9;margin:4px 0 0">«Составить слово»: собираете слово из букв. «Написать» — вводите всё сами, без подсказок. Смешанный режим сам чаще спрашивает то, что вы помните хуже: перевод, на слух или написание.${view.params.c==='pack'?' Новые слова подборки в этих режимах собираются из букв.':''}</p>
   </div></div>`;
 }
-function startReview(c,mode){
-  const pool=lists[c]();
+function revPool(c,all){if(c==='plan'&&!all){const d=lists.due();if(d.length)return d}return lists[c]()}
+function startReview(c,mode,all){
+  const pool=revPool(c,all);
   if(!pool.length){toast('В этой категории пока нет слов');return}
   // all words of the category, least recently seen first (so an interrupted session continues with unseen words next time)
   let words=S.set.rnd?shuffle(pool).sort((a,b)=>consDue(b)-consDue(a)):pool.slice().sort(cmpRev);
@@ -841,7 +850,7 @@ function startReview(c,mode){
   if(S.set.rnd)words=shuffle(words);
   startQuiz('review',words,mode,{c,mode});
 }
-function startMode(m){if(view.params.c==='pack')startPack(view.params.pid,m);else startReview(view.params.c,m)}
+function startMode(m){if(view.params.c==='pack')startPack(view.params.pid,m);else startReview(view.params.c,m,view.params.all)}
 // chosen batch size (20 / 50), 0 = all words; a batch not smaller than the list means "all"
 function revLimit(n){const r=S.set.revN||0;return r&&r<n?r:0}
 
@@ -1396,7 +1405,7 @@ function statsHtml(){
 
 /* ---------- settings ---------- */
 const GPT_PROMPT='Составь список слов и фраз для изучения английского. Формат: CSV, разделитель — точка с запятой, три колонки: en;ru;note. В колонке note короткий пример или заметка (можно оставить пустой). Без заголовка и без нумерации, каждая запись с новой строки, кодировка UTF-8. Выдай результат одним блоком кода.\n\nПример:\nI need to check the address.;Мне нужно проверить адрес.;Need to + глагол — необходимость\nbring;приносить · привозить;';
-const APP_VER='36 · 19.12.2026';
+const APP_VER='37 · 20.12.2026';
 function settingsHtml(){
   const total=WORDS.length,L=lists.learned().length;
   return topbar('Настройки','<span class="ic"></span>')+`<div class="sec">
@@ -1584,7 +1593,12 @@ const A={
   },
   next(){render()},
   rate(t){const r=Q&&Q.rate;if(!r)return;const g=+t.dataset.g;Q.rate=null;regrade(r,g);r.log.r=g;Q.grades[g]=(Q.grades[g]||0)+1;save();render()},
-  again(){const e=Q&&Q.extra;if(e&&e.pid)startPack(e.pid,e.mode);else if(e&&e.c)startReview(e.c,e.mode)},
+  again(){const e=Q&&Q.extra;if(e&&e.pid)startPack(e.pid,e.mode);else if(e&&e.c){
+    // the plan, and a category that became empty after this session (e.g. corrected mistakes): the same words once more
+    const same=Q.words.filter(learned);
+    if((e.c==='plan'||!lists[e.c]().length)&&same.length)startQuiz('review',S.set.rnd?shuffle(same):same,e.mode,e);else startReview(e.c,e.mode)}},
+  planall(t){view.params.all=t.dataset.n==='1';render()},
+  revrest(){startReview('plan',Q.extra.mode)},
   revcat(t){go('modes',{c:t.dataset.c})},
   revmode(t){
     const m=t.dataset.m;
@@ -1612,7 +1626,7 @@ const A={
   closesheet:closeSheet,
   learnone(t){closeSheet();startLearn([BYKEY.get(t.dataset.k)])},
   known(t){closeSheet();markLearned(BYKEY.get(t.dataset.k),true);toast('Отмечено выученным');render()},
-  unlearn(t){const e=ens(t.dataset.k);delete e.l;delete e.s;delete e.d;delete e.r;delete e.ec;delete e.ok;delete e.k;delete e.c;delete e.cs;e.w=0;save();closeSheet();toast('Прогресс слова сброшен');render()},
+  unlearn(t){const e=ens(t.dataset.k);delete e.l;delete e.s;delete e.d;delete e.r;delete e.p;delete e.ec;delete e.ok;delete e.k;delete e.c;delete e.cs;e.w=0;save();closeSheet();toast('Прогресс слова сброшен');render()},
   editw(t){editSheet(t.dataset.k)},
   savew(t){saveWord(t.dataset.k||'')},
   delw(t){const w=BYKEY.get(t.dataset.k);if(!w||!w.cust)return;if(!confirm('Удалить «'+w.en+'»?'))return;S.custom.splice(w.ci,1);delete S.st[w.key];save();buildWords();closeSheet();toast('Удалено');render()},
